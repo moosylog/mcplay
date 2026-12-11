@@ -59,6 +59,7 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 #toast.show{opacity:1;transform:none}#toast.ok{border-left-color:var(--ok)}#toast.err{border-left-color:var(--err)}
 @media(max-width:800px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}nav{flex-direction:row;overflow-x:auto;flex-basis:100%;order:3}.pill{margin-left:auto}.split{grid-template-columns:1fr}main{padding:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.col.diff{border-color:#f4b26a}.col.bad{border-color:var(--err)}.col h4{margin:0 0 8px;display:flex;gap:8px;align-items:center;font-size:14px}.chk{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)}.chk input{width:auto;margin:0}.tag.warn2{color:#f4b26a;border-color:#f4b26a}
 </style>
 </head>
 <body>
@@ -96,7 +97,7 @@ const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').re
 function clean(x) {
   const id = x && slug(x.id || x.name);
   if (!id || !x.url) return null;
-  return { id, name: String(x.name || id), url: String(x.url), auth: ['oauth', 'bearer', 'none'].includes(x.auth) ? x.auth : 'oauth', scopes: String(x.scopes || ''), clientId: String(x.clientId || ''), token: String(x.token || '') };
+  return { id, name: String(x.name || id), url: String(x.url), auth: ['oauth', 'bearer', 'none'].includes(x.auth) ? x.auth : 'oauth', scopes: String(x.scopes || ''), clientName: String(x.clientName || ''), clientId: String(x.clientId || ''), token: String(x.token || '') };
 }
 async function loadDefaults() {
   loadErr = ''; DEFAULTS = [];
@@ -122,23 +123,27 @@ function init() {
 }
 async function resetServers() {
   if (!confirm('Reset servers?\n\nThis clears everything saved in this browser (added or edited servers, tokens, OAuth state) and reloads the list from ' + SERVERS_URL + '.')) return;
-  conn = null; sess = null; tool = null; steps = {};
+  Object.keys(live).forEach(k => { endSession(k); delete live[k]; }); tool = null; steps = {}; cmpRes = null;
   localStorage.removeItem(LS); localStorage.removeItem(PENDING);
   await loadDefaults(); init(); render();
   toast(loadErr ? 'Cache cleared, but ' + SERVERS_URL + ' could not be loaded.' : 'Servers reset to ' + SERVERS_URL, loadErr ? 'err' : 'ok');
 }
 const srv = () => S.servers.find(s => s.id === S.active) || S.servers[0];
 const redirect = () => S.redirect || location.origin + location.pathname;
-let conn = null, sess = null, rpcId = 1, logs = [], view = 'servers', tool = null, steps = {};
+const live = {}; let rpcId = 1, logs = [], view = 'servers', tool = null, steps = {}, cmpTool = '', cmpRes = null;
+const cur = () => live[S.active]?.info ? live[S.active] : null;
+const liveIds = () => Object.keys(live).filter(k => live[k].info);
+const sname = id => S.servers.find(x => x.id === id)?.name || id;
+const liveSel = () => liveIds().length > 1 ? `<select style="width:auto;margin:0" onchange="S.active=this.value;tool=null;save();render()">${liveIds().map(k => `<option value="${k}" ${k === S.active ? 'selected' : ''}>${esc(sname(k))}</option>`).join('')}</select>` : '';
 
 /* ---------- shell ---------- */
-const NAV = [['servers','◉','Servers'],['tools','⚒','Tools'],['resources','▦','Resources'],['prompts','✎','Prompts'],['oauth','⚿','OAuth debugger'],['logs','≡','Logs']];
+const NAV = [['servers','◉','Servers'],['tools','⚒','Tools'],['resources','▦','Resources'],['prompts','✎','Prompts'],['compare','⇄','Compare'],['oauth','⚿','OAuth debugger'],['logs','≡','Logs']];
 function nav() {
   $('#nav').innerHTML = NAV.map(([k, i, l]) => {
-    const n = k === 'logs' ? logs.length : conn && conn[k] ? conn[k].length : 0;
+    const n = k === 'logs' ? logs.length : cur() && cur()[k] ? cur()[k].length : 0;
     return `<a tabindex="0" data-v="${k}" class="${view === k ? 'on' : ''}"><span>${i}</span>${l}${n ? `<em>${n}</em>` : ''}</a>`;
   }).join('');
-  $('#pill').innerHTML = conn ? `<i class="dot ok"></i>${esc(conn.info.name || srv().name)}` : '<i class="dot"></i>Not connected';
+  const L = liveIds(); $('#pill').innerHTML = L.length ? `<i class="dot ok"></i>${L.length > 1 ? L.length + ' connected' : esc(sname(L[0]))}` : '<i class="dot"></i>Not connected';
 }
 $('#nav').onclick = e => { const a = e.target.closest('a'); if (a) go(a.dataset.v); };
 $('#nav').onkeydown = e => { if (e.key === 'Enter') e.target.click(); };
@@ -146,110 +151,207 @@ const go = v => { view = v; render(); };
 function render() {
   nav();
   const file = location.protocol === 'file:';
-  $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/mcplay.html</code>.</div>' : '')
+  $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/index.html</code>.</div>' : '')
     + (loadErr && !file ? `<div class="warn">Could not load <code>${esc(new URL(SERVERS_URL, location.href).href)}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
-  ({ servers: vServers, tools: vTools, resources: () => vList('resources'), prompts: () => vList('prompts'), oauth: vOAuth, logs: vLogs })[view]();
+  ({ servers: vServers, tools: vTools, resources: () => vList('resources'), prompts: () => vList('prompts'), compare: vCompare, oauth: vOAuth, logs: vLogs })[view]();
 }
 function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', 5000); }
 function log(dir, label, data) { logs.unshift({ t: new Date().toLocaleTimeString(), dir, label, data }); if (logs.length > 300) logs.pop(); view === 'logs' ? vLogs() : nav(); }
 const empty = k => $('#view').innerHTML = `<div class="empty"><h2>No server connected</h2><p>Connect a server to browse its ${k}.</p><button onclick="go('servers')">Open servers</button></div>`;
 
 /* ---------- MCP transport (JSON-RPC over streamable HTTP) ---------- */
-async function rpc(method, params, notify) {
-  const s = srv(), h = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+// Newest first. initialize offers PROTO[0]; whatever the server answers is used if it is in this list.
+const PROTO = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const maskTok = v => /^Bearer .{24,}/.test(v) ? v.slice(0, 16) + '…' + v.slice(-4) + ` (${v.length - 7} chars)` : v;
+const showH = h => Object.fromEntries(Object.entries(h).map(([k, v]) => [k, k === 'Authorization' ? maskTok(v) : v]));
+function hdrs(s, L, first) {
+  const h = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
   if (s.token && s.auth !== 'none') h.Authorization = 'Bearer ' + s.token;
-  if (sess) h['Mcp-Session-Id'] = sess;
+  if (L.sess) h['Mcp-Session-Id'] = L.sess;
+  if (L.ver && !first) h['MCP-Protocol-Version'] = L.ver; // negotiated in initialize, sent on every later request
+  return h;
+}
+/* Reads a text/event-stream body event by event, calling onMsg as each arrives.
+   Returns the JSON-RPC response with id === want, then stops reading. */
+async function readSSE(r, want, onMsg) {
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', hit = null;
+  const feed = ev => {
+    const data = ev.split('\n').filter(l => l.startsWith('data:')).map(l => l.replace(/^data: ?/, '')).join('\n');
+    if (!data) return;
+    let j; try { j = JSON.parse(data); } catch { j = { unparsed: data }; }
+    onMsg(j);
+    if (j.id === want && !j.method && ('result' in j || 'error' in j)) hit = j;
+  };
+  while (!hit) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true }).replace(/\r\n?/g, '\n');
+    let i; while (!hit && (i = buf.indexOf('\n\n')) >= 0) { feed(buf.slice(0, i)); buf = buf.slice(i + 2); }
+  }
+  if (!hit && buf.trim()) feed(buf);
+  if (hit) rd.cancel().catch(() => {});
+  return hit;
+}
+async function rpc(method, params, notify, id = S.active) {
+  const s = S.servers.find(x => x.id === id), L = live[id] || (live[id] = { id, sess: null }), h = hdrs(s, L, method === 'initialize');
   const body = { jsonrpc: '2.0', method, ...(notify ? {} : { id: rpcId++ }), ...(params ? { params } : {}) };
-  log('out', method, body);
-  const t0 = performance.now();
+  log('out', s.name + ' · ' + method, { request: 'POST ' + s.url, headers: showH(h), body });
+  const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
   const r = await fetch(s.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
-  sess = r.headers.get('Mcp-Session-Id') || sess;
-  if (notify) return;
-  const txt = await r.text();
-  if (!r.ok) { log('err', `${method} HTTP ${r.status}`, txt); const e = new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`); e.status = r.status; throw e; }
+  L.sess = r.headers.get('Mcp-Session-Id') || L.sess;
+  if (notify) { if (!r.ok) log('err', `${s.name} · ${method} HTTP ${r.status}`, await r.text()); else r.body?.cancel().catch(() => {}); return; }
+  if (!r.ok) {
+    const txt = await r.text(), www = r.headers.get('WWW-Authenticate');
+    log('err', `${s.name} · ${method} HTTP ${r.status}`, www ? { 'WWW-Authenticate': www, body: txt } : txt);
+    const e = new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`); e.status = r.status; e.www = www; throw e;
+  }
   let msg;
-  if ((r.headers.get('content-type') || '').includes('event-stream')) {
-    for (const l of txt.split('\n')) if (l.startsWith('data:')) { try { const j = JSON.parse(l.slice(5)); if (j.id === body.id || !msg) msg = j; } catch {} }
-  } else msg = JSON.parse(txt);
-  log('in', `${method} (${Math.round(performance.now() - t0)} ms)`, msg);
+  if ((r.headers.get('content-type') || '').includes('event-stream'))
+    msg = await readSSE(r, body.id, m => log('in', `${s.name} · ${method} · SSE event${m.id === body.id && !m.method ? '' : ' (' + (m.method || 'other') + ')'} · ${ms()} ms`, m));
+  else { msg = JSON.parse(await r.text()); log('in', `${s.name} · ${method} (${ms()} ms)`, msg); }
   if (!msg) throw new Error('Empty response');
   if (msg.error) throw new Error(msg.error.message || JSON.stringify(msg.error));
   return msg.result;
 }
-
-async function connect() {
-  const s = srv(); sess = null;
+/* Ends the server-side session. Headers are built before the first await, so callers can
+   clear the token or drop live[id] right after calling this without awaiting it. */
+async function endSession(id) {
+  const s = S.servers.find(x => x.id === id), L = live[id];
+  if (!s || !L?.sess) return;
+  const h = hdrs(s, L, false); delete h['Content-Type']; delete h.Accept;
+  log('out', s.name + ' · DELETE session', { request: 'DELETE ' + s.url, headers: showH(h) });
   try {
-    const init = await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'mcplay', version: '1.0.0' } });
-    await rpc('notifications/initialized', {}, true);
-    conn = { id: s.id, info: init.serverInfo || {}, caps: init.capabilities || {}, tools: [], resources: [], prompts: [] };
+    const r = await fetch(s.url, { method: 'DELETE', headers: h });
+    log(r.ok ? 'in' : 'err', `${s.name} · DELETE session HTTP ${r.status}`, r.status === 405 ? 'Server does not allow client-initiated termination (405), which the spec permits.' : await r.text().catch(() => ''));
+  } catch (e) { log('err', s.name + ' · DELETE session failed', e.message); }
+}
+
+async function connect(id = S.active, quiet) {
+  const s = S.servers.find(x => x.id === id); live[id] = { id, sess: null };
+  try {
+    const init = await rpc('initialize', { protocolVersion: PROTO[0], capabilities: {}, clientInfo: { name: 'mcplay', version: '1.1.0' } }, false, id);
+    if (!PROTO.includes(init.protocolVersion)) throw new Error(`Server answered protocol version ${init.protocolVersion}, which MCPlay does not support (${PROTO.join(', ')}).`);
+    live[id].ver = init.protocolVersion;
+    await rpc('notifications/initialized', {}, true, id);
+    const L = Object.assign(live[id], { info: init.serverInfo || {}, caps: init.capabilities || {}, tools: [], resources: [], prompts: [] });
     await Promise.all([['tools', 'tools/list'], ['resources', 'resources/list'], ['prompts', 'prompts/list']].map(async ([k, m]) => {
-      if (k !== 'tools' && !conn.caps[k]) return;
-      try { conn[k] = (await rpc(m, {}))[k] || []; } catch {}
+      if (k !== 'tools' && !L.caps[k]) return;
+      try { L[k] = (await rpc(m, {}, false, id))[k] || []; } catch {}
     }));
-    toast('Connected to ' + (conn.info.name || s.name), 'ok');
-    go('tools');
+    toast(`Connected: ${s.name} (MCP ${live[id].ver})`, 'ok');
+    quiet ? render() : (S.active = id, go('tools'));
     return true;
   } catch (e) {
-    conn = null;
-    if (e.status === 401 && s.auth === 'oauth') { s.token = ''; save(); toast('Token rejected (401). Press Connect to authorize again.', 'err'); }
-    else toast('Connection failed: ' + e.message, 'err');
+    endSession(id); delete live[id];
+    if (e.status === 401 && s.auth === 'oauth') { s.token = ''; save(); toast(s.name + ': token rejected (401). Press Connect to authorize again.', 'err'); }
+    else toast(s.name + ': connection failed: ' + e.message, 'err');
     render();
     return false;
   }
 }
+async function connectAll() { for (const s of S.servers) if (!live[s.id]?.info && (s.auth !== 'oauth' || s.token)) await connect(s.id, true); }
+function dup(id) { const s = S.servers.find(x => x.id === id), c = { ...s, id: 's' + Date.now().toString(36), name: s.name + ' (identity)', clientId: '', token: '', code: '' }; S.servers.push(c); save(); edit(c.id); }
 async function start(id) {
   S.active = id; save();
   const s = srv();
   if (s.auth === 'oauth' && !s.token) {
     view = 'oauth'; render();
     for (const n of [1, 2, 3]) if (!await runStep(n)) return;
-  } else await connect();
+  } else await connect(id);
 }
 function clearToken(s) { s.token = ''; s.code = ''; steps = {}; localStorage.removeItem('mcplay_pending'); save(); }
-function disc(reset) {
-  const s = conn && S.servers.find(x => x.id === conn.id);
-  conn = null; sess = null; tool = null;
+function disc(id = S.active, reset) {
+  const s = S.servers.find(x => x.id === id);
+  endSession(id); delete live[id]; tool = null; cmpRes = null;
   if (reset && s) clearToken(s);
   render(); toast(reset ? 'Disconnected, token reset' : 'Disconnected');
 }
 function resetToken(id) {
-  if (conn?.id === id) return disc(true);
+  if (live[id]) return disc(id, true);
   clearToken(S.servers.find(x => x.id === id)); render(); toast('Token reset. Next connect will re-authorize.');
 }
 
 /* ---------- OAuth 2.1 + PKCE (step by step) ---------- */
 const rand = n => { const c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~', a = crypto.getRandomValues(new Uint8Array(n)); return Array.from(a, x => c[x % c.length]).join(''); };
 const sha = async p => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const STEPS = [['Discover metadata', 'GET /.well-known/oauth-authorization-server'], ['Register client', 'Dynamic client registration'], ['Authorize', 'Redirect with PKCE (S256) and state'], ['Exchange code', 'POST /token with code_verifier'], ['Connect', 'initialize, then list tools']];
+const canon = u => { const x = new URL(u); x.hash = ''; return x.href.replace(/\/$/, ''); };
+function parseWWW(h) { const o = {}; for (const m of (h || '').matchAll(/([a-z_]+)=(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))/gi)) o[m[1].toLowerCase()] = (m[2] ?? m[3]).replace(/\\(.)/g, '$1'); return o; }
+async function getJSON(url, what) {
+  try {
+    const r = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!r.ok) { log('err', `${what} → HTTP ${r.status}`, url); return null; }
+    const j = await r.json(); log('in', what, { url, response: j }); return j;
+  } catch (e) { log('err', `${what} failed`, { url, error: e.message }); return null; }
+}
+/* MCP authorization discovery: 401 challenge → protected resource metadata (RFC 9728)
+   → authorization server metadata (RFC 8414 / OIDC). Falls back to the older "auth server lives on
+   the MCP origin" behaviour, then to default paths, so servers that predate the spec still work. */
+async function discover(s) {
+  const u = new URL(s.url), o = u.origin, warn = [];
+  let probe, ch = {};
+  try {
+    const h = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+    const body = { jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: PROTO[0], capabilities: {}, clientInfo: { name: 'mcplay', version: '1.1.0' } } };
+    log('out', 'probe without token', { request: 'POST ' + s.url, headers: h, body });
+    const r = await fetch(s.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
+    const www = r.headers.get('WWW-Authenticate'); ch = parseWWW(www);
+    probe = { status: r.status, 'WWW-Authenticate': www || '(absent, or not exposed to the browser by CORS)', parsed: ch };
+    log(r.status === 401 ? 'in' : 'err', 'probe → HTTP ' + r.status, probe);
+    r.body?.cancel().catch(() => {});
+    if (r.status !== 401) warn.push(`The probe got HTTP ${r.status}, not 401, so this server may not require authorization.`);
+  } catch (e) { probe = { error: e.message }; log('err', 'probe failed', probe); warn.push('Probe request failed (' + e.message + '); falling back to well-known paths.'); }
+  s.hintScope = ch.scope || '';
+  const cands = [...new Set([ch.resource_metadata, o + '/.well-known/oauth-protected-resource' + (u.pathname !== '/' ? u.pathname : ''), o + '/.well-known/oauth-protected-resource'].filter(Boolean))];
+  let prm = null, prmUrl = null;
+  for (const c of cands) { prm = await getJSON(c, 'GET protected-resource metadata'); if (prm) { prmUrl = c; break; } }
+  const issuer = prm?.authorization_servers?.[0] || o;
+  if (prm?.authorization_servers?.length > 1) warn.push('Several authorization servers are listed; using the first.');
+  const iu = new URL(issuer), pa = iu.pathname.replace(/\/$/, ''), base = iu.origin;
+  const mc = pa ? [base + '/.well-known/oauth-authorization-server' + pa, base + '/.well-known/openid-configuration' + pa, base + pa + '/.well-known/openid-configuration']
+                : [base + '/.well-known/oauth-authorization-server', base + '/.well-known/openid-configuration'];
+  let as = null, asUrl = null;
+  for (const c of mc) { as = await getJSON(c, 'GET authorization-server metadata'); if (as) { asUrl = c; break; } }
+  if (!as) as = { authorization_endpoint: base + '/authorize', token_endpoint: base + '/token', registration_endpoint: base + '/register', note: 'No metadata document found, using default paths.' };
+  if (as.code_challenge_methods_supported && !as.code_challenge_methods_supported.includes('S256')) warn.push('Server does not list S256 in code_challenge_methods_supported; the MCP spec requires PKCE.');
+  s.resource = canon(s.url);
+  if (prm?.resource && canon(prm.resource) !== s.resource) warn.push(`Metadata names resource ${prm.resource}; sending ${s.resource} (the URL this client connects to).`);
+  s.meta = as;
+  return { probe, protected_resource: prm ? { url: prmUrl, ...prm } : 'not found; assuming the authorization server is ' + o, authorization_server: { issuer, metadata_url: asUrl, ...as }, resource_sent_as_RFC8707: s.resource, ...(warn.length ? { warnings: warn } : {}) };
+}
+const STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414'], ['Register client', 'Dynamic registration (reuses a saved client)'], ['Authorize', 'Redirect with PKCE (S256), state, resource'], ['Exchange code', 'POST /token with code_verifier, resource'], ['Connect', 'initialize, then list tools']];
 async function runStep(n) {
   const s = srv(); steps[n] = { st: 'run' }; if (view === 'oauth') vOAuth();
   try {
     let d;
     if (n > 1 && n < 5 && !s.meta) await runStep(1);
     if (n === 1) {
-      const o = new URL(s.url).origin;
-      try { const r = await fetch(o + '/.well-known/oauth-authorization-server'); if (!r.ok) throw 0; d = await r.json(); log('in', 'GET oauth metadata', d); }
-      catch { d = { authorization_endpoint: o + '/authorize', token_endpoint: o + '/token', registration_endpoint: o + '/register', note: 'No metadata document found, using default paths.' }; }
-      s.meta = d;
+      d = await discover(s);
     } else if (n === 2) {
-      const body = { client_name: 'MCPlay', redirect_uris: [redirect()], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' };
-      log('out', 'POST register', body);
-      const r = await fetch(s.meta.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      d = await r.json(); log('in', 'register ' + r.status, d);
-      if (!r.ok) throw new Error(d.error_description || d.error || 'HTTP ' + r.status);
-      s.clientId = d.client_id;
+      if (!s.meta.registration_endpoint) throw new Error('The authorization server advertises no registration_endpoint. Paste a Client ID above instead.');
+      const key = [s.meta.registration_endpoint, redirect(), s.clientName || ''].join('|');
+      if (s.clientId && (!s.regKey || s.regKey === key)) {
+        d = { reused_client_id: s.clientId, note: 'Skipped registration. Reset clears this client; changing the redirect URI, client name or server registers a new one.' };
+        log('in', 'register skipped', d);
+      } else {
+        const body = { client_name: s.clientName || 'MCPlay', redirect_uris: [redirect()], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' };
+        log('out', 'POST register', body);
+        const r = await fetch(s.meta.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        d = await r.json(); log('in', 'register ' + r.status, d);
+        if (!r.ok) throw new Error(d.error_description || d.error || 'HTTP ' + r.status);
+        s.clientId = d.client_id; s.regKey = key;
+      }
     } else if (n === 3) {
       if (!s.clientId) throw new Error('Register a client first (step 2).');
       const v = rand(64), st = rand(24), u = new URL(s.meta.authorization_endpoint);
-      const p = { response_type: 'code', client_id: s.clientId, redirect_uri: redirect(), scope: s.scopes, state: st, code_challenge: await sha(v), code_challenge_method: 'S256' };
+      s.resource = s.resource || canon(s.url);
+      const p = { response_type: 'code', client_id: s.clientId, redirect_uri: redirect(), scope: s.scopes || s.hintScope, resource: s.resource, state: st, code_challenge: await sha(v), code_challenge_method: 'S256' };
       Object.entries(p).forEach(([k, x]) => x && u.searchParams.set(k, x));
       localStorage.setItem('mcplay_pending', JSON.stringify({ id: s.id, v, st }));
       save(); location.href = u; return true;
     } else if (n === 4) {
       const p = JSON.parse(localStorage.getItem('mcplay_pending') || '{}');
       if (!s.code) throw new Error('No authorization code yet (step 3).');
-      const f = new URLSearchParams({ grant_type: 'authorization_code', client_id: s.clientId, code: s.code, redirect_uri: redirect(), code_verifier: p.v || '' });
+      const f = new URLSearchParams({ grant_type: 'authorization_code', client_id: s.clientId, code: s.code, redirect_uri: redirect(), code_verifier: p.v || '', ...(s.resource ? { resource: s.resource } : {}) });
       log('out', 'POST token', Object.fromEntries(f));
       const r = await fetch(s.meta.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: f });
       d = await r.json(); log('in', 'token ' + r.status, d);
@@ -257,8 +359,8 @@ async function runStep(n) {
       s.token = d.access_token; s.code = '';
     } else {
       if (!s.token) throw new Error('No access token yet (step 4).');
-      if (!await connect()) throw new Error('See logs for details.');
-      d = { server: conn.info, capabilities: conn.caps };
+      if (!await connect(s.id)) throw new Error('See logs for details.');
+      d = { server: live[s.id].info, protocolVersion: live[s.id].ver, capabilities: live[s.id].caps };
     }
     steps[n] = { st: 'ok', d }; save(); if (view === 'oauth') vOAuth();
     return true;
@@ -268,14 +370,14 @@ async function runStep(n) {
     return false;
   }
 }
-function resetAuth() { Object.assign(srv(), { clientId: '', token: '', code: '', meta: null }); steps = {}; conn = null; localStorage.removeItem('mcplay_pending'); save(); render(); toast('OAuth state cleared'); }
+function resetAuth() { const s = srv(); endSession(s.id); Object.assign(s, { clientId: '', regKey: '', token: '', code: '', meta: null, resource: '', hintScope: '' }); steps = {}; delete live[s.id]; localStorage.removeItem('mcplay_pending'); save(); render(); toast('OAuth state cleared'); }
 
 /* ---------- views ---------- */
 function vServers() {
-  $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><div class="row g"><button class="ghost" onclick="resetServers()" title="Clear saved changes and reload ${SERVERS_URL}">Reset servers</button><button onclick="edit()">Add server</button></div></div>${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid">${S.servers.map(s => {
-    const on = conn && conn.id === s.id;
-    return `<div class="card"><div class="row"><i class="dot ${on ? 'ok' : ''}"></i><b>${esc(s.name)}</b><span class="tag">${esc(s.auth)}</span></div><code>${esc(s.url)}</code>
-    <div class="row g"><button onclick="${on ? 'disc()' : `start('${s.id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${s.auth === 'oauth' && (on || s.token) ? `<button class="ghost" onclick="resetToken('${s.id}')">${on ? 'Disconnect &amp; reset token' : 'Reset token'}</button>` : ''}<button class="ghost" onclick="edit('${s.id}')">Edit</button><button class="ghost" onclick="del('${s.id}')">Delete</button></div></div>`;
+  $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><div class="row g"><button class="ghost" onclick="resetServers()" title="Clear saved changes and reload ${SERVERS_URL}">Reset servers</button><button class="ghost" onclick="connectAll()">Connect all</button><button onclick="edit()">Add server</button></div></div>${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid">${S.servers.map(s => {
+    const on = !!live[s.id]?.info;
+    return `<div class="card"><div class="row"><i class="dot ${on ? 'ok' : ''}"></i><b>${esc(s.name)}</b><span class="tag">${esc(s.auth)}</span></div><code>${esc(s.url)}</code>${s.auth === 'oauth' ? `<span class="mut mono">scopes: ${esc(s.scopes || '(none)')}${s.clientName ? ' · client: ' + esc(s.clientName) : ''}</span>` : ''}
+    <div class="row g"><button onclick="${on ? `disc('${s.id}')` : `start('${s.id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${s.auth === 'oauth' && (on || s.token) ? `<button class="ghost" onclick="resetToken('${s.id}')">${on ? 'Disconnect &amp; reset token' : 'Reset token'}</button>` : ''}<button class="ghost" onclick="edit('${s.id}')">Edit</button><button class="ghost" onclick="dup('${s.id}')" title="Copy this server as a second connection with its own scopes and token">Add identity</button><button class="ghost" onclick="del('${s.id}')">Delete</button></div></div>`;
   }).join('')}</div>`;
 }
 function edit(id) {
@@ -285,29 +387,30 @@ function edit(id) {
   <label>MCP endpoint URL<input name="url" class="mono" type="url" value="${esc(s.url)}" required></label>
   <label>Authentication<select name="auth">${['oauth', 'bearer', 'none'].map(a => `<option ${a === s.auth ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
   <label>OAuth scopes<input name="scopes" class="mono" value="${esc(s.scopes || '')}"></label>
+  <label>Client name (sent at registration, e.g. “Agent”)<input name="clientName" class="mono" placeholder="MCPlay" value="${esc(s.clientName || '')}"></label>
   <label>Bearer token (used for bearer auth)<input name="token" class="mono" value="${esc(s.token || '')}"></label>
   <div class="row g"><button>Save server</button><button type="button" class="ghost" onclick="$('#dlg').close()">Cancel</button></div></form>`;
   $('#dlg').showModal();
   $('#f').onsubmit = e => {
     const f = Object.fromEntries(new FormData(e.target));
-    if (id) { if (f.url !== s.url) Object.assign(s, { clientId: '', token: '', meta: null }); Object.assign(s, f); }
+    if (id) { if (f.url !== s.url) Object.assign(s, { clientId: '', regKey: '', token: '', meta: null, resource: '', hintScope: '' }); Object.assign(s, f); }
     else S.servers.push({ ...s, ...f, id: 's' + Date.now().toString(36) });
     save(); render();
   };
 }
-function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); if (conn?.id === id) disc(); S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
+function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); endSession(id); delete live[id]; S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
 
 function vTools() {
-  if (!conn) return empty('tools');
-  $('#view').innerHTML = `<div class="hd"><h2>Tools</h2><input id="q" style="width:240px;margin:0" placeholder="Filter tools" oninput="tl()"></div><div class="split"><div id="tl"></div><div class="card" id="tp"></div></div>`;
+  if (!cur()) return empty('tools');
+  $('#view').innerHTML = `<div class="hd"><h2>Tools</h2><div class="row g">${liveSel()}<input id="q" style="width:240px;margin:0" placeholder="Filter tools" oninput="tl()"></div></div><div class="split"><div id="tl"></div><div class="card" id="tp"></div></div>`;
   tl(); pane();
 }
 function tl() {
   const q = ($('#q')?.value || '').toLowerCase();
-  $('#tl').innerHTML = conn.tools.map((t, i) => [t, i]).filter(([t]) => (t.name + (t.description || '')).toLowerCase().includes(q))
+  $('#tl').innerHTML = cur().tools.map((t, i) => [t, i]).filter(([t]) => (t.name + (t.description || '')).toLowerCase().includes(q))
     .map(([t, i]) => `<div class="item ${tool === t ? 'on' : ''}" onclick="pick(${i})"><b class="mono">${esc(t.name)}</b><p>${esc(t.description || 'No description')}</p></div>`).join('') || '<p class="mut">No matching tools.</p>';
 }
-function pick(i) { tool = conn.tools[i]; tl(); pane(); }
+function pick(i) { tool = cur().tools[i]; tl(); pane(); }
 function field(k, p, req) {
   const ty = p.type || 'string', d = `data-k="${esc(k)}" data-t="${esc(ty)}"`, ph = esc(p.description || '');
   let el;
@@ -324,14 +427,16 @@ function pane() {
   <div id="frm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
   <div><button id="runb" onclick="run()">Run tool</button></div><div id="out"></div>`;
 }
-async function run() {
+function collect(sel) {
   const a = {};
-  try {
-    document.querySelectorAll('#frm [data-k]').forEach(e => {
-      const v = e.value.trim(); if (v === '') return; const t = e.dataset.t;
-      a[e.dataset.k] = t === 'number' || t === 'integer' ? Number(v) : t === 'boolean' ? v === 'true' : t === 'object' || t === 'array' ? JSON.parse(v) : v;
-    });
-  } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
+  document.querySelectorAll(sel + ' [data-k]').forEach(e => {
+    const v = e.value.trim(); if (v === '') return; const t = e.dataset.t;
+    a[e.dataset.k] = t === 'number' || t === 'integer' ? Number(v) : t === 'boolean' ? v === 'true' : t === 'object' || t === 'array' ? JSON.parse(v) : v;
+  });
+  return a;
+}
+async function run() {
+  let a; try { a = collect('#frm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
   const b = $('#runb'); b.disabled = true;
   try { show(await rpc('tools/call', { name: tool.name, arguments: a })); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); }
   b.disabled = false;
@@ -352,13 +457,13 @@ function show(r, raw = r) {
 function tab(a, i) { const p = a.parentElement; p.querySelectorAll('a').forEach(x => x.classList.remove('on')); a.classList.add('on'); const b = p.parentElement.querySelectorAll('.box'); b[0].hidden = !!i; b[1].hidden = !i; }
 
 function vList(kind) {
-  if (!conn) return empty(kind);
-  const it = conn[kind];
-  $('#view').innerHTML = `<div class="hd"><h2>${kind[0].toUpperCase() + kind.slice(1)}</h2></div><div class="split"><div>${it.map((x, i) => `<div class="item" onclick="pickL('${kind}',${i},this)"><b class="mono">${esc(x.name || x.uri)}</b><p>${esc(x.description || x.uri || '')}</p></div>`).join('') || `<p class="mut">This server exposes no ${kind}.</p>`}</div><div class="card" id="tp"><p class="mut">Pick an item on the left.</p></div></div>`;
+  if (!cur()) return empty(kind);
+  const it = cur()[kind];
+  $('#view').innerHTML = `<div class="hd"><h2>${kind[0].toUpperCase() + kind.slice(1)}</h2>${liveSel()}</div><div class="split"><div>${it.map((x, i) => `<div class="item" onclick="pickL('${kind}',${i},this)"><b class="mono">${esc(x.name || x.uri)}</b><p>${esc(x.description || x.uri || '')}</p></div>`).join('') || `<p class="mut">This server exposes no ${kind}.</p>`}</div><div class="card" id="tp"><p class="mut">Pick an item on the left.</p></div></div>`;
 }
 function pickL(kind, i, el) {
   document.querySelectorAll('.item').forEach(x => x.classList.remove('on')); el.classList.add('on');
-  const x = conn[kind][i];
+  const x = cur()[kind][i];
   if (kind === 'resources') {
     $('#tp').innerHTML = `<h3 class="mono">${esc(x.name || x.uri)}</h3><p class="mut" style="margin:0">${esc(x.uri)}</p><div><button id="runb">Read resource</button></div><div id="out"></div>`;
     $('#runb').onclick = async () => { try { const r = await rpc('resources/read', { uri: x.uri }); show({ content: (r.contents || []).map(c => ({ type: 'text', text: c.text ?? JSON.stringify(c) })) }, r); } catch (e) { toast(e.message, 'err'); } };
@@ -388,6 +493,46 @@ function vLogs() {
   const rows = logs.filter(l => (l.label + JSON.stringify(l.data)).toLowerCase().includes(f.toLowerCase())).slice(0, 150);
   $('#view').innerHTML = `<div class="hd"><h2>Logs</h2><div class="row g"><input id="lf" style="width:220px;margin:0" placeholder="Filter traffic" value="${esc(f)}" oninput="vLogs()"><button class="ghost" onclick="logs=[];render()">Clear</button></div></div>${rows.map(l => `<details class="log ${l.dir}"><summary><span class="arrow">${l.dir === 'out' ? '→' : l.dir === 'in' ? '←' : '✕'}</span><b>${esc(l.label)}</b><span class="mut" style="margin-left:auto">${l.t}</span></summary><pre>${jhtml(l.data)}</pre></details>`).join('') || '<p class="mut">No traffic yet. Connect to a server to see JSON-RPC messages.</p>'}`;
   if (foc) { const n = $('#lf'); n.focus(); n.setSelectionRange(f.length, f.length); }
+}
+
+/* ---------- compare: same tool call under several identities ---------- */
+const rtxt = r => (r?.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n') || JSON.stringify(r);
+function vCompare() {
+  const ids = liveIds();
+  if (ids.length < 2) return $('#view').innerHTML = `<div class="empty"><h2>Connect two or more identities</h2><p>On the Servers view, use <b>Add identity</b> to copy a server with different scopes or client name, authorize each, then connect them.</p><button onclick="go('servers')">Open servers</button></div>`;
+  const names = [...new Set(ids.flatMap(i => live[i].tools.map(t => t.name)))].sort();
+  if (!names.includes(cmpTool)) cmpTool = names[0] || '';
+  const t = ids.map(i => live[i].tools.find(x => x.name === cmpTool)).find(Boolean), pr = t?.inputSchema?.properties || {}, rq = t?.inputSchema?.required || [];
+  const diffRows = names.filter(n => ids.some(i => !live[i].tools.some(x => x.name === n)));
+  $('#view').innerHTML = `<div class="hd"><h2>Compare identities</h2></div>
+  <div class="card"><h3>Tool list</h3>${diffRows.length ? `<table><thead><tr><th>Tool</th>${ids.map(i => `<th>${esc(sname(i))}</th>`).join('')}</tr></thead><tbody>${diffRows.map(n => `<tr><td class="mono">${esc(n)}</td>${ids.map(i => `<td>${live[i].tools.some(x => x.name === n) ? '✓' : '<span class="tag err" style="margin:0">missing</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="mut" style="margin:0">All ${ids.length} identities see the same ${names.length} tools.</p>`}</div>
+  <div class="card" style="margin-top:12px"><h3>Run as…</h3>
+  <label>Tool<select onchange="cmpTool=this.value;cmpRes=null;vCompare()">${names.map(n => `<option ${n === cmpTool ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+  <div id="cfrm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
+  <div class="chk" id="cids">${ids.map(i => `<label><input type="checkbox" value="${i}" checked>${esc(sname(i))}</label>`).join('')}</div>
+  <div><button id="cgo" onclick="runAll()">Run under each selected identity</button></div></div><div id="cout"></div>`;
+  cmpOut();
+}
+async function runAll() {
+  let a; try { a = collect('#cfrm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
+  const ids = [...document.querySelectorAll('#cids input:checked')].map(x => x.value);
+  if (!ids.length) return toast('Select at least one identity.', 'err');
+  $('#cgo').disabled = true; const res = cmpRes = { tool: cmpTool, r: {} };
+  await Promise.all(ids.map(async id => {
+    const t0 = performance.now();
+    try { const r = await rpc('tools/call', { name: res.tool, arguments: a }, false, id); res.r[id] = { kind: r?.isError ? 'isError' : 'ok', text: rtxt(r) }; }
+    catch (e) { res.r[id] = { kind: 'error', text: e.message }; }
+    res.r[id].ms = Math.round(performance.now() - t0);
+  }));
+  if (view === 'compare') { $('#cgo').disabled = false; cmpOut(); }
+}
+function cmpOut() {
+  const o = $('#cout'); if (!o || !cmpRes) return;
+  const ids = Object.keys(cmpRes.r), key = id => cmpRes.r[id].kind + '|' + cmpRes.r[id].text, cnt = {};
+  ids.forEach(i => cnt[key(i)] = (cnt[key(i)] || 0) + 1);
+  const base = ids.map(key).sort((x, y) => cnt[y] - cnt[x])[0], same = ids.every(i => key(i) === base);
+  o.innerHTML = `<p class="${same ? 'mut' : ''}" style="margin:12px 0 0">${ids.length < 2 ? '' : same ? 'All results are identical.' : '<b style="color:#f4b26a">Results differ</b> — outlying columns are outlined.'}</p><div class="cmp">${ids.map(i => { const x = cmpRes.r[i];
+    return `<div class="col ${x.kind !== 'ok' ? 'bad' : ''} ${!same && key(i) !== base ? 'diff' : ''}"><h4>${esc(sname(i))}<span class="tag ${x.kind === 'ok' ? '' : 'err'}">${x.kind}</span>${!same && key(i) !== base ? '<span class="tag warn2" style="margin-left:0">differs</span>' : ''}<span class="mut" style="margin-left:auto;font-weight:400">${x.ms} ms</span></h4><div class="box"><pre>${jhtml(x.text)}</pre></div></div>`; }).join('')}</div>`;
 }
 
 /* ---------- boot: handle OAuth redirect back ---------- */
