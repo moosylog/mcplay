@@ -12,7 +12,7 @@ OAuth redirects need `http(s)`, so don't open the file directly (`file://`). Ser
 npx serve -l 8080 .
 ```
 
-Then open <http://localhost:8080/mcplay.html>.
+Then open <[https://moosylog.github.io/mcplay](https://moosylog.github.io/mcplay)>.
 
 ## Features
 
