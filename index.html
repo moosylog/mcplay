@@ -88,12 +88,45 @@ function hl(s) {
   return o + esc(s.slice(i));
 }
 const jhtml = d => { if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return esc(d); } } return hl(JSON.stringify(d, null, 2)); };
-const LS = 'mcplay_v1';
-let S = JSON.parse(localStorage.getItem(LS) || 'null') || {
-  active: 'crm',
-  servers: [{ id: 'crm', name: 'CRM Demo', url: 'https://crm-mcp-demo.moosylog.workers.dev/mcp', auth: 'oauth', scopes: 'crm:read crm:write crm:admin', clientId: '', token: '' }]
-};
+/* ---------- server list: servers.json (defaults) + localStorage (user changes) ---------- */
+const LS = 'mcplay_v1', PENDING = 'mcplay_pending', SERVERS_URL = 'servers.json';
+let S = { active: '', servers: [], deleted: [] }, DEFAULTS = [], loadErr = '';
 const save = () => localStorage.setItem(LS, JSON.stringify(S));
+const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+function clean(x) {
+  const id = x && slug(x.id || x.name);
+  if (!id || !x.url) return null;
+  return { id, name: String(x.name || id), url: String(x.url), auth: ['oauth', 'bearer', 'none'].includes(x.auth) ? x.auth : 'oauth', scopes: String(x.scopes || ''), clientId: String(x.clientId || ''), token: String(x.token || '') };
+}
+async function loadDefaults() {
+  loadErr = ''; DEFAULTS = [];
+  try {
+    const r = await fetch(SERVERS_URL, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(), list = Array.isArray(j) ? j : j.servers;
+    if (!Array.isArray(list)) throw new Error('expected a "servers" array');
+    const seen = new Set();
+    DEFAULTS = list.map(clean).filter(x => x && !seen.has(x.id) && seen.add(x.id));
+  } catch (e) { loadErr = e.message; }
+}
+/* Cache wins for servers the user has already seen; new servers in servers.json are appended
+   unless the user deleted them. */
+function init() {
+  let c = null; try { c = JSON.parse(localStorage.getItem(LS) || 'null'); } catch {}
+  S = { active: '', servers: [], deleted: [], ...c };
+  if (!Array.isArray(S.servers)) S.servers = [];
+  if (!Array.isArray(S.deleted)) S.deleted = [];
+  const have = new Set(S.servers.map(s => s.id));
+  DEFAULTS.forEach(d => { if (!have.has(d.id) && !S.deleted.includes(d.id)) S.servers.push({ ...d }); });
+  if (!S.servers.some(s => s.id === S.active)) S.active = S.servers[0]?.id || '';
+}
+async function resetServers() {
+  if (!confirm('Reset servers?\n\nThis clears everything saved in this browser (added or edited servers, tokens, OAuth state) and reloads the list from ' + SERVERS_URL + '.')) return;
+  conn = null; sess = null; tool = null; steps = {};
+  localStorage.removeItem(LS); localStorage.removeItem(PENDING);
+  await loadDefaults(); init(); render();
+  toast(loadErr ? 'Cache cleared, but ' + SERVERS_URL + ' could not be loaded.' : 'Servers reset to ' + SERVERS_URL, loadErr ? 'err' : 'ok');
+}
 const srv = () => S.servers.find(s => s.id === S.active) || S.servers[0];
 const redirect = () => S.redirect || location.origin + location.pathname;
 let conn = null, sess = null, rpcId = 1, logs = [], view = 'servers', tool = null, steps = {};
@@ -112,7 +145,9 @@ $('#nav').onkeydown = e => { if (e.key === 'Enter') e.target.click(); };
 const go = v => { view = v; render(); };
 function render() {
   nav();
-  $('#warn').innerHTML = location.protocol === 'file:' ? '<div class="warn">Opened via file:// — OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/mcplay.html</code>.</div>' : '';
+  const file = location.protocol === 'file:';
+  $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/mcplay.html</code>.</div>' : '')
+    + (loadErr && !file ? `<div class="warn">Could not load <code>${SERVERS_URL}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
   ({ servers: vServers, tools: vTools, resources: () => vList('resources'), prompts: () => vList('prompts'), oauth: vOAuth, logs: vLogs })[view]();
 }
 function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', 5000); }
@@ -237,7 +272,7 @@ function resetAuth() { Object.assign(srv(), { clientId: '', token: '', code: '',
 
 /* ---------- views ---------- */
 function vServers() {
-  $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><button onclick="edit()">Add server</button></div><div class="grid">${S.servers.map(s => {
+  $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><div class="row g"><button class="ghost" onclick="resetServers()" title="Clear saved changes and reload ${SERVERS_URL}">Reset servers</button><button onclick="edit()">Add server</button></div></div>${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid">${S.servers.map(s => {
     const on = conn && conn.id === s.id;
     return `<div class="card"><div class="row"><i class="dot ${on ? 'ok' : ''}"></i><b>${esc(s.name)}</b><span class="tag">${esc(s.auth)}</span></div><code>${esc(s.url)}</code>
     <div class="row g"><button onclick="${on ? 'disc()' : `start('${s.id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${s.auth === 'oauth' && (on || s.token) ? `<button class="ghost" onclick="resetToken('${s.id}')">${on ? 'Disconnect &amp; reset token' : 'Reset token'}</button>` : ''}<button class="ghost" onclick="edit('${s.id}')">Edit</button><button class="ghost" onclick="del('${s.id}')">Delete</button></div></div>`;
@@ -260,7 +295,7 @@ function edit(id) {
     save(); render();
   };
 }
-function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); if (conn?.id === id) disc(); S.servers = S.servers.filter(s => s.id !== id); S.active = S.servers[0].id; save(); render(); }
+function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); if (conn?.id === id) disc(); S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
 
 function vTools() {
   if (!conn) return empty('tools');
@@ -338,6 +373,7 @@ function pickL(kind, i, el) {
 
 function vOAuth() {
   const s = srv();
+  if (!s) return $('#view').innerHTML = `<div class="empty"><h2>No servers</h2><p>Add a server to use the OAuth debugger.</p><button onclick="go('servers')">Open servers</button></div>`;
   $('#view').innerHTML = `<div class="hd"><h2>OAuth debugger</h2><div class="row g"><button onclick="start('${s.id}')">Run full flow</button><button class="ghost" onclick="resetAuth()">Reset</button></div></div>
   <div class="card"><label>Server<select onchange="S.active=this.value;save();steps={};render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
   <label>Redirect URI<input class="mono" value="${esc(redirect())}" onchange="S.redirect=this.value.trim();save()"></label>
@@ -355,12 +391,14 @@ function vLogs() {
 }
 
 /* ---------- boot: handle OAuth redirect back ---------- */
-(function () {
-  const q = new URLSearchParams(location.search), p = JSON.parse(localStorage.getItem('mcplay_pending') || 'null');
+(async function () {
+  await loadDefaults(); init();
+  const q = new URLSearchParams(location.search), p = JSON.parse(localStorage.getItem(PENDING) || 'null');
   if (q.get('error')) { view = 'oauth'; toast('Authorization error: ' + q.get('error'), 'err'); history.replaceState({}, '', location.pathname); }
   else if (q.get('code') && p) {
     history.replaceState({}, '', location.pathname);
     if (q.get('state') !== p.st) { toast('State mismatch, authorization aborted.', 'err'); }
+    else if (!S.servers.some(s => s.id === p.id)) { toast('The server for this authorization no longer exists.', 'err'); }
     else {
       S.active = p.id; srv().code = q.get('code'); save();
       steps[3] = { st: 'ok', d: { code: 'received', state: 'verified' } }; view = 'oauth'; render();
