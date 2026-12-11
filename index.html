@@ -60,6 +60,10 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 @media(max-width:800px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}nav{flex-direction:row;overflow-x:auto;flex-basis:100%;order:3}.pill{margin-left:auto}.split{grid-template-columns:1fr}main{padding:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.col.diff{border-color:#f4b26a}.col.bad{border-color:var(--err)}.col h4{margin:0 0 8px;display:flex;gap:8px;align-items:center;font-size:14px}.chk{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)}.chk input{width:auto;margin:0}.tag.warn2{color:#f4b26a;border-color:#f4b26a}
+.chip{display:inline-block;font:12px/1.6 var(--mono);border:1px solid var(--line);border-radius:6px;padding:0 8px;margin:0 6px 6px 0}.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.err{color:var(--err);border-color:var(--err)}.chip.w{color:#f4b26a;border-color:#f4b26a}.row .chip{margin:0}
+.chk.v{flex-direction:column;gap:8px}.chk.v small{color:var(--mut)}#scl:empty::before{content:'No scopes advertised or configured. Add one below.';color:var(--mut)}
+.kv td:first-child{white-space:nowrap;color:var(--mut);width:1%;padding-right:22px;vertical-align:top}.kv pre{max-height:none;margin:4px 0 0}
+.warn button{margin-right:6px}.warn .mono{word-break:break-all}
 </style>
 </head>
 <body>
@@ -137,10 +141,10 @@ const sname = id => S.servers.find(x => x.id === id)?.name || id;
 const liveSel = () => liveIds().length > 1 ? `<select style="width:auto;margin:0" onchange="S.active=this.value;tool=null;save();render()">${liveIds().map(k => `<option value="${k}" ${k === S.active ? 'selected' : ''}>${esc(sname(k))}</option>`).join('')}</select>` : '';
 
 /* ---------- shell ---------- */
-const NAV = [['servers','◉','Servers'],['tools','⚒','Tools'],['resources','▦','Resources'],['prompts','✎','Prompts'],['compare','⇄','Compare'],['oauth','⚿','OAuth debugger'],['logs','≡','Logs']];
+const NAV = [['servers','◉','Servers'],['tools','⚒','Tools'],['resources','▦','Resources'],['prompts','✎','Prompts'],['compare','⇄','Compare'],['oauth','⚿','OAuth debugger'],['token','◈','Token inspector'],['logs','≡','Logs']];
 function nav() {
   $('#nav').innerHTML = NAV.map(([k, i, l]) => {
-    const n = k === 'logs' ? logs.length : cur() && cur()[k] ? cur()[k].length : 0;
+    const n = k === 'logs' ? logs.length : k === 'token' ? (srv() && isDead(srv()) ? '!' : 0) : cur() && cur()[k] ? cur()[k].length : 0;
     return `<a tabindex="0" data-v="${k}" class="${view === k ? 'on' : ''}"><span>${i}</span>${l}${n ? `<em>${n}</em>` : ''}</a>`;
   }).join('');
   const L = liveIds(); $('#pill').innerHTML = L.length ? `<i class="dot ok"></i>${L.length > 1 ? L.length + ' connected' : esc(sname(L[0]))}` : '<i class="dot"></i>Not connected';
@@ -153,11 +157,174 @@ function render() {
   const file = location.protocol === 'file:';
   $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/index.html</code>.</div>' : '')
     + (loadErr && !file ? `<div class="warn">Could not load <code>${esc(new URL(SERVERS_URL, location.href).href)}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
-  ({ servers: vServers, tools: vTools, resources: () => vList('resources'), prompts: () => vList('prompts'), compare: vCompare, oauth: vOAuth, logs: vLogs })[view]();
+  ({ servers: vServers, tools: vTools, resources: () => vList('resources'), prompts: () => vList('prompts'), compare: vCompare, oauth: vOAuth, token: vToken, logs: vLogs })[view]();
 }
 function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', 5000); }
 function log(dir, label, data) { logs.unshift({ t: new Date().toLocaleTimeString(), dir, label, data }); if (logs.length > 300) logs.pop(); view === 'logs' ? vLogs() : nav(); }
 const empty = k => $('#view').innerHTML = `<div class="empty"><h2>No server connected</h2><p>Connect a server to browse its ${k}.</p><button onclick="go('servers')">Open servers</button></div>`;
+
+/* ---------- tokens: decode, expiry, refresh, step-up ---------- */
+const TOK0 = { token: '', refresh: '', exp: 0, grant: null, expired: false, challenge: null, requested: '' };
+const refreshing = {};
+const splitSc = v => String(v || '').split(/\s+/).filter(Boolean);
+const b64u = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0)));
+function decodeJWT(t) {
+  const p = String(t || '').split('.'); if (p.length !== 3 || !p[0] || !p[1]) return null;
+  try {
+    const header = JSON.parse(b64u(p[0])), payload = JSON.parse(b64u(p[1]));
+    return header && payload && typeof header === 'object' && typeof payload === 'object' && !Array.isArray(payload) ? { header, payload } : null;
+  } catch { return null; }
+}
+const jwtScopes = pl => { const v = pl.scope ?? pl.scp; return v == null ? null : Array.isArray(v) ? v.map(String) : splitSc(v); };
+/* Scopes the token carries: the JWT claim when there is one, else the token response, else (flagged) what was requested. */
+function granted(s) {
+  const j = s.token && decodeJWT(s.token), c = j && jwtScopes(j.payload);
+  if (c) return { list: c, src: 'JWT claim ' + ('scope' in j.payload ? 'scope' : 'scp') };
+  const gs = splitSc(s.grant?.scope);
+  if (gs.length) return { list: gs, src: 'token response' };
+  if (s.grant && s.requested) return { list: splitSc(s.requested), src: 'assumed from the request: the token response had no scope' };
+  return { list: [], src: '' };
+}
+function expiry(s) { const j = s.token && decodeJWT(s.token); return j && typeof j.payload.exp === 'number' ? j.payload.exp * 1000 : s.exp || 0; }
+function dur(ms) { const a = Math.abs(Math.round(ms / 1000)), d = Math.floor(a / 86400), h = Math.floor(a % 86400 / 3600), m = Math.floor(a % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${a % 60}s` : `${a}s`; }
+const rel = ms => ms > Date.now() ? 'in ' + dur(ms - Date.now()) : dur(Date.now() - ms) + ' ago';
+function tokState(s) {
+  if (!s.token) return 'none';
+  const e = expiry(s);
+  if (e && e <= Date.now()) return 'expired';
+  if (s.expired) return 'rejected';
+  return !e ? 'unknown' : e - Date.now() < 60000 ? 'expiring' : 'valid';
+}
+const isDead = s => ['expired', 'rejected'].includes(tokState(s));
+function stateTag(s) {
+  const st = tokState(s), e = expiry(s);
+  return st === 'none' ? '<span class="chip">no token</span>'
+    : st === 'expired' ? `<span class="chip err">expired ${rel(e)}</span>`
+    : st === 'rejected' ? '<span class="chip err">rejected by server (401)</span>'
+    : st === 'expiring' ? `<span class="chip w">expires ${rel(e)}</span>`
+    : st === 'valid' ? `<span class="chip ok">valid · expires ${rel(e)}</span>`
+    : '<span class="chip">no expiry info</span>';
+}
+const refreshUI = () => { if (['servers', 'token', 'oauth'].includes(view)) render(); else nav(); };
+setInterval(() => {
+  if (view !== 'token') return;
+  const s = srv(), t = $('#tstate'); if (t && s) t.innerHTML = stateTag(s);
+  document.querySelectorAll('[data-exp]').forEach(el => el.textContent = rel(+el.dataset.exp));
+}, 1000);
+
+function storeTokens(s, d, via) {
+  s.token = d.access_token;
+  if (d.refresh_token) s.refresh = d.refresh_token; else if (via === 'authorization_code') s.refresh = '';
+  s.grant = { scope: d.scope ?? (via === 'refresh_token' ? s.grant?.scope : undefined), expires_in: d.expires_in, token_type: d.token_type, at: Date.now(), via, requested: s.requested || '' };
+  const ei = Number(d.expires_in); s.exp = ei > 0 ? Date.now() + ei * 1000 : 0;
+  s.expired = false; s.challenge = null;
+}
+/* Single-flight per server, so parallel requests do not each spend (and possibly rotate) the refresh token. */
+function refreshToken(s, why) {
+  if (!s.refresh) return Promise.resolve(false);
+  if (refreshing[s.id]) return refreshing[s.id];
+  const p = (async () => {
+    try {
+      if (!s.meta?.token_endpoint) await discover(s);
+      if (!s.clientId) throw new Error('no client_id saved for this server');
+      const f = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.refresh, client_id: s.clientId, ...(s.resource ? { resource: s.resource } : {}) });
+      log('out', `${s.name} · POST token (refresh: ${why})`, { endpoint: s.meta.token_endpoint, ...Object.fromEntries(f), refresh_token: s.refresh.slice(0, 6) + '…' + s.refresh.slice(-4) });
+      const r = await fetch(s.meta.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: f });
+      const d = await r.json().catch(() => ({}));
+      log(r.ok ? 'in' : 'err', `${s.name} · refresh HTTP ${r.status}`, d);
+      if (!r.ok || !d.access_token) { if (d.error === 'invalid_grant') s.refresh = ''; save(); refreshUI(); return false; }
+      storeTokens(s, d, 'refresh_token'); save(); refreshUI(); return true;
+    } catch (e) { log('err', s.name + ' · refresh failed', e.message); return false; }
+  })();
+  refreshing[s.id] = p; p.finally(() => delete refreshing[s.id]);
+  return p;
+}
+async function ensureFresh(s) {
+  if (!s.token || !s.refresh) return;
+  const e = expiry(s);
+  if (s.expired || (e && e - Date.now() < 30000)) await refreshToken(s, s.expired ? 'token was rejected earlier' : 'about to expire');
+}
+/* A 401 keeps the token and marks it expired; a 403 records what the server asked for. */
+function authFailed(s, status, www, txt, method, params, e) {
+  if (!s.token) return;
+  const p = parseWWW(www); let b = {}; try { b = JSON.parse(txt) || {}; } catch {}
+  const str = v => typeof v === 'string' ? v : '', scope = p.scope || str(b.scope);
+  s.challenge = { status, at: Date.now(), where: method === 'tools/call' ? 'tools/call ' + (params?.name || '') : method, error: p.error || str(b.error), desc: p.error_description || str(b.error_description), scope, www: www || '' };
+  if (status === 401) { s.expired = true; e.message += ' (token kept, marked expired)'; }
+  else if (scope) e.message += ` (server asks for scope: ${scope})`;
+  e.challenge = s.challenge; save(); refreshUI();
+}
+async function doRefresh(id) {
+  const s = S.servers.find(x => x.id === id), ok = await refreshToken(s, 'manual');
+  toast(ok ? 'Token refreshed' : s.refresh ? 'Refresh failed. See Logs.' : 'No usable refresh token. Re-authorize instead.', ok ? 'ok' : 'err');
+  refreshUI();
+}
+const inspectTok = id => { S.active = id; save(); go('token'); };
+function dismissChallenge(id, el) { const s = S.servers.find(x => x.id === id); if (s) { s.challenge = null; save(); } el?.closest('.warn')?.remove(); refreshUI(); }
+function challengeBar(id) {
+  const s = S.servers.find(x => x.id === id), c = s?.challenge; if (!c) return '';
+  const need = splitSc(c.scope).filter(x => /^[\w:.\/@+-]+$/.test(x)), q = need.join(' ');
+  const title = c.status === 401 ? `401${c.error ? ' ' + esc(c.error) : ''}: token rejected` : `403 ${esc(c.error || 'Forbidden')}`;
+  const acts = c.status === 401
+    ? `${s.refresh ? `<button onclick="doRefresh('${id}')">Refresh token</button>` : ''}<button class="${s.refresh ? 'ghost' : ''}" onclick="reauth('${id}')">Re-authorize</button>`
+    : need.length ? `<button onclick="stepUp('${id}','${esc(q)}')">Re-authorize with ${esc(q)}</button>` : `<button onclick="reauth('${id}')">Choose scopes…</button>`;
+  return `<div class="warn"><b>${title}</b> on <span class="mono">${esc(c.where)}</span> <span class="mut">(${rel(c.at)})</span>${c.desc ? `<div>${esc(c.desc)}</div>` : ''}${c.status === 403 ? (need.length ? `<div>The server asks for <b class="mono">${esc(q)}</b>.</div>` : '<div>The server did not say which scope it needs, or the browser could not read <code>WWW-Authenticate</code> (the server must send <code>Access-Control-Expose-Headers: WWW-Authenticate</code>).</div>') : ''}<div class="row g" style="margin-top:8px">${acts}<button class="ghost" onclick="dismissChallenge('${id}',this)">Dismiss</button></div></div>`;
+}
+
+/* Scope picker (dialog). Resolves to a space-separated string, or null if cancelled. */
+function scopeChoices(s, preset, needed, have) {
+  const m = new Map(), add = (sc, t) => { if (!m.has(sc)) m.set(sc, []); if (!m.get(sc).includes(t)) m.get(sc).push(t); };
+  [...(s.prmScopes || []), ...(s.meta?.scopes_supported || [])].forEach(x => add(x, 'advertised'));
+  splitSc(s.scopes).forEach(x => add(x, 'configured'));
+  splitSc(s.hintScope).forEach(x => add(x, 'server hint'));
+  have.forEach(x => add(x, 'in current token'));
+  needed.forEach(x => add(x, 'asked for by server'));
+  return [...m].map(([sc, t]) => ({ sc, t: t.join(' · '), on: preset.includes(sc) || needed.includes(sc) }));
+}
+const scRow = (sc, tag, on) => `<label><input type="checkbox" value="${esc(sc)}" ${on ? 'checked' : ''}><span class="mono">${esc(sc)}</span>${tag ? ` <small>${esc(tag)}</small>` : ''}</label>`;
+function scAdd() {
+  const i = $('#scx'), box = $('#scl');
+  splitSc(i.value.replace(/,/g, ' ')).forEach(sc => {
+    const ex = [...box.querySelectorAll('input')].find(x => x.value === sc);
+    if (ex) ex.checked = true; else box.insertAdjacentHTML('beforeend', scRow(sc, 'added', true));
+  });
+  i.value = ''; i.focus();
+}
+function pickScopes(s, { preset, needed = [], have = [], title = 'Choose scopes', ok = 'Authorize' } = {}) {
+  preset = preset || (splitSc(s.scopes).length ? splitSc(s.scopes) : splitSc(s.hintScope));
+  const d = $('#dlg');
+  d.innerHTML = `<h3>${esc(title)}</h3><p class="mut" style="margin:0 0 12px">Scopes to request for <b>${esc(s.name)}</b>. Checked scopes are sent in the authorization request.</p>
+  <div class="chk v" id="scl">${scopeChoices(s, preset, needed, have).map(r => scRow(r.sc, r.t, r.on)).join('')}</div>
+  <label style="margin-top:14px">Add a scope<div class="row"><input id="scx" class="mono" placeholder="crm:admin" style="margin:0"><button type="button" class="ghost" onclick="scAdd()">Add</button></div></label>
+  <div class="row g"><button id="scok">${esc(ok)}</button><button type="button" class="ghost" id="scno">Cancel</button></div>`;
+  return new Promise(res => {
+    let done = false;
+    const fin = v => { if (done) return; done = true; d.onclose = null; if (d.open) d.close(); res(v); };
+    d.onclose = () => fin(null);
+    $('#scok').onclick = () => fin([...d.querySelectorAll('#scl input:checked')].map(x => x.value).join(' '));
+    $('#scno').onclick = () => fin(null);
+    $('#scx').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); scAdd(); } };
+    d.showModal();
+  });
+}
+async function authorizeWith(s, scopes) {
+  s.scopes = scopes; save(); view = 'oauth'; render();
+  for (const n of [2, 3]) if (!await runStep(n)) return;
+}
+/* Re-run authorization with a different scope set. The current token stays in place until the new code is exchanged. */
+async function reauth(id, needed = []) {
+  const s = S.servers.find(x => x.id === id); S.active = id; save();
+  if ((!s.meta || s.prmScopes === undefined) && !await runStep(1)) return;
+  const have = granted(s).list, sc = await pickScopes(s, { preset: have.length ? have : splitSc(s.scopes), have, needed, title: 'Re-authorize with different scopes' });
+  if (sc !== null) await authorizeWith(s, sc);
+}
+/* Step-up: ask again for everything held so far plus what the server wants. */
+async function stepUp(id, needed) {
+  const s = S.servers.find(x => x.id === id), want = splitSc(needed);
+  if (!want.length) return reauth(id);
+  S.active = id; save();
+  await authorizeWith(s, [...new Set([...granted(s).list, ...splitSc(s.scopes), ...want])].join(' '));
+}
 
 /* ---------- MCP transport (JSON-RPC over streamable HTTP) ---------- */
 // Newest first. initialize offers PROTO[0]; whatever the server answers is used if it is in this list.
@@ -192,8 +359,10 @@ async function readSSE(r, want, onMsg) {
   if (hit) rd.cancel().catch(() => {});
   return hit;
 }
-async function rpc(method, params, notify, id = S.active) {
-  const s = S.servers.find(x => x.id === id), L = live[id] || (live[id] = { id, sess: null }), h = hdrs(s, L, method === 'initialize');
+async function rpc(method, params, notify, id = S.active, retried) {
+  const s = S.servers.find(x => x.id === id), L = live[id] || (live[id] = { id, sess: null });
+  if (s.auth === 'oauth') await ensureFresh(s);
+  const h = hdrs(s, L, method === 'initialize');
   const body = { jsonrpc: '2.0', method, ...(notify ? {} : { id: rpcId++ }), ...(params ? { params } : {}) };
   log('out', s.name + ' · ' + method, { request: 'POST ' + s.url, headers: showH(h), body });
   const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
@@ -203,7 +372,10 @@ async function rpc(method, params, notify, id = S.active) {
   if (!r.ok) {
     const txt = await r.text(), www = r.headers.get('WWW-Authenticate');
     log('err', `${s.name} · ${method} HTTP ${r.status}`, www ? { 'WWW-Authenticate': www, body: txt } : txt);
-    const e = new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`); e.status = r.status; e.www = www; throw e;
+    if (r.status === 401 && s.auth === 'oauth' && !retried && s.refresh && await refreshToken(s, 'after 401')) return rpc(method, params, notify, id, true);
+    const e = new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`); e.status = r.status; e.www = www;
+    if (s.auth === 'oauth' && (r.status === 401 || r.status === 403)) authFailed(s, r.status, www, txt, method, params, e);
+    throw e;
   }
   let msg;
   if ((r.headers.get('content-type') || '').includes('event-stream'))
@@ -243,23 +415,28 @@ async function connect(id = S.active, quiet) {
     return true;
   } catch (e) {
     endSession(id); delete live[id];
-    if (e.status === 401 && s.auth === 'oauth') { s.token = ''; save(); toast(s.name + ': token rejected (401). Press Connect to authorize again.', 'err'); }
+    if (e.status === 401 && s.auth === 'oauth') toast(s.name + ': token rejected (401). It is kept and marked expired; refresh or re-authorize from the Token inspector.', 'err');
     else toast(s.name + ': connection failed: ' + e.message, 'err');
     render();
     return false;
   }
 }
-async function connectAll() { for (const s of S.servers) if (!live[s.id]?.info && (s.auth !== 'oauth' || s.token)) await connect(s.id, true); }
-function dup(id) { const s = S.servers.find(x => x.id === id), c = { ...s, id: 's' + Date.now().toString(36), name: s.name + ' (identity)', clientId: '', token: '', code: '' }; S.servers.push(c); save(); edit(c.id); }
+async function connectAll() { for (const s of S.servers) if (!live[s.id]?.info && (s.auth !== 'oauth' || (s.token && (!isDead(s) || s.refresh)))) await connect(s.id, true); }
+function dup(id) { const s = S.servers.find(x => x.id === id), c = { ...s, ...TOK0, id: 's' + Date.now().toString(36), name: s.name + ' (identity)', clientId: '', token: '', code: '' }; S.servers.push(c); save(); edit(c.id); }
 async function start(id) {
   S.active = id; save();
   const s = srv();
-  if (s.auth === 'oauth' && !s.token) {
+  if (s.auth === 'oauth' && s.token && isDead(s) && s.refresh && await refreshToken(s, 'on connect')) { toast('Token refreshed', 'ok'); return connect(id); }
+  if (s.auth === 'oauth' && (!s.token || isDead(s))) {
     view = 'oauth'; render();
-    for (const n of [1, 2, 3]) if (!await runStep(n)) return;
+    if (!await runStep(1)) return;
+    const sc = await pickScopes(s);
+    if (sc === null) return toast('Connect cancelled.');
+    s.scopes = sc; save();
+    for (const n of [2, 3]) if (!await runStep(n)) return;
   } else await connect(id);
 }
-function clearToken(s) { s.token = ''; s.code = ''; steps = {}; localStorage.removeItem('mcplay_pending'); save(); }
+function clearToken(s) { Object.assign(s, TOK0, { code: '' }); steps = {}; localStorage.removeItem('mcplay_pending'); save(); }
 function disc(id = S.active, reset) {
   const s = S.servers.find(x => x.id === id);
   endSession(id); delete live[id]; tool = null; cmpRes = null;
@@ -315,10 +492,10 @@ async function discover(s) {
   if (as.code_challenge_methods_supported && !as.code_challenge_methods_supported.includes('S256')) warn.push('Server does not list S256 in code_challenge_methods_supported; the MCP spec requires PKCE.');
   s.resource = canon(s.url);
   if (prm?.resource && canon(prm.resource) !== s.resource) warn.push(`Metadata names resource ${prm.resource}; sending ${s.resource} (the URL this client connects to).`);
-  s.meta = as;
+  s.meta = as; s.prmScopes = Array.isArray(prm?.scopes_supported) ? prm.scopes_supported : [];
   return { probe, protected_resource: prm ? { url: prmUrl, ...prm } : 'not found; assuming the authorization server is ' + o, authorization_server: { issuer, metadata_url: asUrl, ...as }, resource_sent_as_RFC8707: s.resource, ...(warn.length ? { warnings: warn } : {}) };
 }
-const STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414'], ['Register client', 'Dynamic registration (reuses a saved client)'], ['Authorize', 'Redirect with PKCE (S256), state, resource'], ['Exchange code', 'POST /token with code_verifier, resource'], ['Connect', 'initialize, then list tools']];
+const STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414'], ['Register client', 'Dynamic registration (reuses a saved client)'], ['Authorize', 'Redirect with PKCE (S256), state, resource'], ['Exchange code', 'POST /token with code_verifier, resource'], ['Connect', 'initialize, then list tools'], ['Refresh', 'grant_type=refresh_token (optional)']];
 async function runStep(n) {
   const s = srv(); steps[n] = { st: 'run' }; if (view === 'oauth') vOAuth();
   try {
@@ -346,6 +523,7 @@ async function runStep(n) {
       s.resource = s.resource || canon(s.url);
       const p = { response_type: 'code', client_id: s.clientId, redirect_uri: redirect(), scope: s.scopes || s.hintScope, resource: s.resource, state: st, code_challenge: await sha(v), code_challenge_method: 'S256' };
       Object.entries(p).forEach(([k, x]) => x && u.searchParams.set(k, x));
+      s.requested = p.scope || '';
       localStorage.setItem('mcplay_pending', JSON.stringify({ id: s.id, v, st }));
       save(); location.href = u; return true;
     } else if (n === 4) {
@@ -356,7 +534,11 @@ async function runStep(n) {
       const r = await fetch(s.meta.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: f });
       d = await r.json(); log('in', 'token ' + r.status, d);
       if (!r.ok) throw new Error(d.error_description || d.error || 'HTTP ' + r.status);
-      s.token = d.access_token; s.code = '';
+      storeTokens(s, d, 'authorization_code'); s.code = '';
+    } else if (n === 6) {
+      if (!s.refresh) throw new Error('No refresh token. The server issued none, or rejected it. Some servers only issue one when offline_access is requested.');
+      if (!await refreshToken(s, 'OAuth debugger')) throw new Error('Refresh failed. See Logs.');
+      d = { refreshed: true, expires_in: s.grant?.expires_in ?? '(not returned)', scope: s.grant?.scope ?? '(not returned, unchanged)' };
     } else {
       if (!s.token) throw new Error('No access token yet (step 4).');
       if (!await connect(s.id)) throw new Error('See logs for details.');
@@ -370,13 +552,13 @@ async function runStep(n) {
     return false;
   }
 }
-function resetAuth() { const s = srv(); endSession(s.id); Object.assign(s, { clientId: '', regKey: '', token: '', code: '', meta: null, resource: '', hintScope: '' }); steps = {}; delete live[s.id]; localStorage.removeItem('mcplay_pending'); save(); render(); toast('OAuth state cleared'); }
+function resetAuth() { const s = srv(); endSession(s.id); Object.assign(s, TOK0, { clientId: '', regKey: '', code: '', meta: null, resource: '', hintScope: '', prmScopes: undefined }); steps = {}; delete live[s.id]; localStorage.removeItem('mcplay_pending'); save(); render(); toast('OAuth state cleared'); }
 
 /* ---------- views ---------- */
 function vServers() {
   $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><div class="row g"><button class="ghost" onclick="resetServers()" title="Clear saved changes and reload ${SERVERS_URL}">Reset servers</button><button class="ghost" onclick="connectAll()">Connect all</button><button onclick="edit()">Add server</button></div></div>${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid">${S.servers.map(s => {
     const on = !!live[s.id]?.info;
-    return `<div class="card"><div class="row"><i class="dot ${on ? 'ok' : ''}"></i><b>${esc(s.name)}</b><span class="tag">${esc(s.auth)}</span></div><code>${esc(s.url)}</code>${s.auth === 'oauth' ? `<span class="mut mono">scopes: ${esc(s.scopes || '(none)')}${s.clientName ? ' · client: ' + esc(s.clientName) : ''}</span>` : ''}
+    return `<div class="card"><div class="row"><i class="dot ${on ? 'ok' : ''}"></i><b>${esc(s.name)}</b><span class="tag">${esc(s.auth)}</span></div><code>${esc(s.url)}</code>${s.auth === 'oauth' ? `<span class="mut mono">scopes: ${esc(s.scopes || '(none)')}${s.clientName ? ' · client: ' + esc(s.clientName) : ''}</span>` : ''}${s.auth === 'oauth' && s.token ? `<div class="row g">${stateTag(s)}${s.refresh ? '<span class="chip">refresh token</span>' : ''}<button class="ghost" style="padding:1px 9px;font-weight:400" onclick="inspectTok('${s.id}')">Inspect</button></div>` : ''}
     <div class="row g"><button onclick="${on ? `disc('${s.id}')` : `start('${s.id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${s.auth === 'oauth' && (on || s.token) ? `<button class="ghost" onclick="resetToken('${s.id}')">${on ? 'Disconnect &amp; reset token' : 'Reset token'}</button>` : ''}<button class="ghost" onclick="edit('${s.id}')">Edit</button><button class="ghost" onclick="dup('${s.id}')" title="Copy this server as a second connection with its own scopes and token">Add identity</button><button class="ghost" onclick="del('${s.id}')">Delete</button></div></div>`;
   }).join('')}</div>`;
 }
@@ -393,7 +575,11 @@ function edit(id) {
   $('#dlg').showModal();
   $('#f').onsubmit = e => {
     const f = Object.fromEntries(new FormData(e.target));
-    if (id) { if (f.url !== s.url) Object.assign(s, { clientId: '', regKey: '', token: '', meta: null, resource: '', hintScope: '' }); Object.assign(s, f); }
+    if (id) {
+      if (f.url !== s.url) { Object.assign(s, TOK0, { clientId: '', regKey: '', meta: null, resource: '', hintScope: '' }); if (f.auth !== 'bearer') f.token = ''; }
+      if (f.token !== s.token) Object.assign(s, { refresh: '', exp: 0, grant: null, expired: false, challenge: null });
+      Object.assign(s, f);
+    }
     else S.servers.push({ ...s, ...f, id: 's' + Date.now().toString(36) });
     save(); render();
   };
@@ -438,7 +624,7 @@ function collect(sel) {
 async function run() {
   let a; try { a = collect('#frm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
   const b = $('#runb'); b.disabled = true;
-  try { show(await rpc('tools/call', { name: tool.name, arguments: a })); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); }
+  try { show(await rpc('tools/call', { name: tool.name, arguments: a })); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); if (e.challenge) $('#out').innerHTML = challengeBar(S.active); }
   b.disabled = false;
 }
 function show(r, raw = r) {
@@ -483,9 +669,52 @@ function vOAuth() {
   <div class="card"><label>Server<select onchange="S.active=this.value;save();steps={};render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
   <label>Redirect URI<input class="mono" value="${esc(redirect())}" onchange="S.redirect=this.value.trim();save()"></label>
   <label>Client ID<input class="mono" value="${esc(s.clientId || '')}" onchange="srv().clientId=this.value.trim();save()"></label>
+  <label>Scopes (space-separated, sent in step 3)<input class="mono" value="${esc(s.scopes || '')}" onchange="srv().scopes=this.value.trim();save()"></label>
   <label>Authorization code (captured automatically, or paste one)<input class="mono" value="${esc(s.code || '')}" onchange="srv().code=this.value.trim();save()"></label></div>
   <div class="steps">${STEPS.map(([t, d], i) => { const n = i + 1, x = steps[n] || {};
     return `<details class="step ${x.st || ''}" ${x.d ? 'open' : ''}><summary><span class="num">${x.st === 'ok' ? '✓' : x.st === 'err' ? '!' : n}</span><b>${t}</b><span class="mut">${d}</span><button class="ghost sm" onclick="event.preventDefault();runStep(${n})">Run</button></summary>${x.d ? `<pre>${jhtml(x.d)}</pre>` : ''}</details>`; }).join('')}</div>`;
+}
+
+const chain = a => { const o = []; for (; a && typeof a === 'object'; a = a.act) o.push(a.sub ?? '?'); return o; };
+const chips = (l, c = '') => l.length ? l.map(x => `<span class="chip ${c}">${esc(x)}</span>`).join('') : '<span class="mut">(none)</span>';
+function vToken() {
+  const s = srv();
+  if (!s) return $('#view').innerHTML = `<div class="empty"><h2>No servers</h2><p>Add a server to inspect its token.</p><button onclick="go('servers')">Open servers</button></div>`;
+  const sel = `<select style="width:auto;margin:0" onchange="S.active=this.value;save();render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
+  const head = `<div class="hd"><h2>Token inspector</h2><div class="row g">${sel}${s.refresh ? `<button class="ghost" onclick="doRefresh('${s.id}')">Refresh token</button>` : ''}${s.auth === 'oauth' ? `<button class="ghost" onclick="reauth('${s.id}')">Change scopes…</button>` : ''}${s.token ? `<button class="ghost" onclick="resetToken('${s.id}')">Reset token</button>` : ''}</div></div>`;
+  if (!s.token) return $('#view').innerHTML = head + challengeBar(s.id) + `<div class="empty"><h2>No token</h2><p>${s.auth === 'oauth' ? 'Connect this server to authorize and get one.' : s.auth === 'bearer' ? 'Paste a bearer token in the server settings.' : 'This server uses no authentication.'}</p>${s.auth === 'oauth' ? `<button onclick="start('${s.id}')">Connect</button>` : ''}</div>`;
+  const j = decodeJWT(s.token), P = j?.payload || {}, g = granted(s), e = expiry(s), gr = s.grant || {}, nr = s.grant ? '(not returned)' : '(unknown: no token response stored for this token)';
+  const req = splitSc(s.requested), have = new Set(g.list), assumed = g.src.startsWith('assumed');
+  const missing = req.filter(x => !have.has(x)), beyond = assumed || !req.length ? [] : g.list.filter(x => !req.includes(x));
+  const kv = (k, v) => `<tr><td class="mono">${esc(k)}</td><td>${v}</td></tr>`, absent = '<span class="mut">(absent)</span>';
+  const time = ms => `${esc(new Date(ms).toISOString())} <span class="mut">(<span data-exp="${ms}">${rel(ms)}</span>)</span>`;
+  const val = v => v == null ? absent : typeof v === 'object' ? `<pre>${jhtml(v)}</pre>` : esc(v);
+  const tm = k => typeof P[k] === 'number' ? time(P[k] * 1000) : val(P[k]);
+  let rows;
+  if (j) {
+    rows = [kv('sub', val(P.sub)), kv('scope', g.src.startsWith('JWT') ? chips(g.list, 'ok') : '<span class="mut">(no scope or scp claim)</span>'), kv('exp', tm('exp')), kv('azp', val(P.azp)),
+      kv('act', P.act ? `<b>${esc(chain(P.act).join(' → '))}</b> <span class="mut">(current actor first)</span><pre>${jhtml(P.act)}</pre>` : absent)];
+    ['iss', 'aud', 'client_id', 'iat', 'nbf', 'jti'].forEach(k => { if (k in P) rows.push(kv(k, k === 'iat' || k === 'nbf' ? tm(k) : Array.isArray(P[k]) ? chips(P[k].map(String)) : val(P[k]))); });
+    rows.push(kv('header', `<pre>${jhtml(j.header)}</pre>${j.header.alg === 'none' ? '<span class="chip err">alg none</span>' : ''}`));
+  } else {
+    rows = [kv('scope', gr.scope ? chips(splitSc(gr.scope), 'ok') : `<span class="mut">${nr}</span>`), kv('expires_in', gr.expires_in != null ? esc(gr.expires_in) + ' s' : `<span class="mut">${nr}</span>`)];
+    if (e) rows.push(kv('expires at', time(e)));
+    if (gr.token_type) rows.push(kv('token_type', esc(gr.token_type)));
+  }
+  $('#view').innerHTML = head + challengeBar(s.id) + `
+  <div class="card"><div class="row g"><span id="tstate">${stateTag(s)}</span><span class="chip">${j ? 'JWT' : 'opaque'}</span><span class="chip ${s.refresh ? 'ok' : ''}">${s.refresh ? 'refresh token held' : 'no refresh token'}</span></div>
+    <code class="mono">${esc(maskTok('Bearer ' + s.token))}</code>
+    ${gr.at ? `<span class="mut">Received ${esc(new Date(gr.at).toISOString())} via ${esc(gr.via || 'token response')}.</span>` : ''}
+    ${s.grant && !s.refresh && s.auth === 'oauth' ? '<span class="mut">No refresh_token came with this token. Some servers only issue one when the <code>offline_access</code> scope is requested.</span>' : ''}</div>
+  <div class="card" style="margin-top:12px"><h3>${j ? 'Decoded JWT' : 'Opaque token'}</h3>${j ? '' : '<p class="mut" style="margin:0">Not a JWT, so there is nothing to decode. Showing what the token response said.</p>'}
+    <table class="kv"><tbody>${rows.join('')}</tbody></table>
+    ${j ? `<details><summary class="mut">All claims</summary><pre>${jhtml(P)}</pre></details><span class="mut">Decoded locally. The signature is not verified.</span>` : ''}</div>
+  <div class="card" style="margin-top:12px"><h3>Scopes</h3>
+    <div><span class="mut">In the token${g.src ? ' · ' + esc(g.src) : ''}</span><div style="margin-top:6px">${g.src ? chips(g.list, 'ok') : '<span class="mut">(unknown: the token is opaque and no scope was recorded)</span>'}</div></div>
+    ${missing.length ? `<div><span class="mut">Requested but not granted</span><div style="margin-top:6px">${chips(missing, 'err')}</div></div>` : ''}
+    ${beyond.length ? `<div><span class="mut">Granted beyond the request</span><div style="margin-top:6px">${chips(beyond, 'w')}</div></div>` : ''}
+    ${req.length ? `<span class="mut">Last authorization request asked for <span class="mono">${esc(req.join(' '))}</span></span>` : ''}
+    ${s.auth === 'oauth' ? `<div class="row g"><input id="stx" class="mono" placeholder="Scope to add, e.g. crm:admin" style="margin:0;flex:1;min-width:200px"><button onclick="stepUp('${s.id}', $('#stx').value)">Re-authorize with added scope</button></div>` : ''}</div>`;
 }
 
 function vLogs() {
