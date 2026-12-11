@@ -147,7 +147,7 @@ function render() {
   nav();
   const file = location.protocol === 'file:';
   $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/mcplay.html</code>.</div>' : '')
-    + (loadErr && !file ? `<div class="warn">Could not load <code>${SERVERS_URL}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
+    + (loadErr && !file ? `<div class="warn">Could not load <code>${esc(new URL(SERVERS_URL, location.href).href)}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
   ({ servers: vServers, tools: vTools, resources: () => vList('resources'), prompts: () => vList('prompts'), oauth: vOAuth, logs: vLogs })[view]();
 }
 function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', 5000); }
