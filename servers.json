@@ -1,0 +1,11 @@
+{
+  "servers": [
+    {
+      "id": "crm",
+      "name": "CRM Demo",
+      "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
+      "auth": "oauth",
+      "scopes": "crm:read crm:write crm:admin"
+    }
+  ]
+}
