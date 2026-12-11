@@ -42,6 +42,7 @@ button.ghost{background:transparent;color:var(--tx);border:1px solid var(--line)
 .tabs{display:flex;gap:4px;margin:16px 0 8px;align-items:center}.tabs a{padding:4px 12px;border-radius:7px;cursor:pointer;color:var(--mut)}.tabs a.on{background:var(--panel2);color:var(--tx)}
 .box{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:480px}
 pre{margin:0;font:12.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:#c9cdd6}
+.jk{color:#9cc2ff}.js{color:#7ee2a8}.jn{color:#f4b26a}.jb{color:#c4a7ff}.jz{color:#ff8f9f;font-style:italic}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
 .empty{text-align:center;padding:80px 0;color:var(--mut)}.empty h2{color:var(--tx);margin-bottom:6px}.empty button{margin-top:14px}
 details.step,details.log{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:10px 14px}
@@ -75,6 +76,18 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function hl(s) {
+  let o = '', i = 0, m;
+  const re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  while ((m = re.exec(s))) {
+    o += esc(s.slice(i, m.index));
+    const c = m[1] ? (m[2] ? 'k' : 's') : m[3] ? 'b' : m[0] === 'null' ? 'z' : 'n';
+    o += `<span class="j${c}">${esc(m[1] || m[0])}</span>${esc(m[2] || '')}`;
+    i = re.lastIndex;
+  }
+  return o + esc(s.slice(i));
+}
+const jhtml = d => { if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return esc(d); } } return hl(JSON.stringify(d, null, 2)); };
 const LS = 'mcplay_v1';
 let S = JSON.parse(localStorage.getItem(LS) || 'null') || {
   active: 'crm',
@@ -158,7 +171,17 @@ async function start(id) {
     for (const n of [1, 2, 3]) if (!await runStep(n)) return;
   } else await connect();
 }
-function disc() { conn = null; sess = null; tool = null; render(); toast('Disconnected'); }
+function clearToken(s) { s.token = ''; s.code = ''; steps = {}; localStorage.removeItem('mcplay_pending'); save(); }
+function disc(reset) {
+  const s = conn && S.servers.find(x => x.id === conn.id);
+  conn = null; sess = null; tool = null;
+  if (reset && s) clearToken(s);
+  render(); toast(reset ? 'Disconnected, token reset' : 'Disconnected');
+}
+function resetToken(id) {
+  if (conn?.id === id) return disc(true);
+  clearToken(S.servers.find(x => x.id === id)); render(); toast('Token reset. Next connect will re-authorize.');
+}
 
 /* ---------- OAuth 2.1 + PKCE (step by step) ---------- */
 const rand = n => { const c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~', a = crypto.getRandomValues(new Uint8Array(n)); return Array.from(a, x => c[x % c.length]).join(''); };
@@ -217,7 +240,7 @@ function vServers() {
   $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><button onclick="edit()">Add server</button></div><div class="grid">${S.servers.map(s => {
     const on = conn && conn.id === s.id;
     return `<div class="card"><div class="row"><i class="dot ${on ? 'ok' : ''}"></i><b>${esc(s.name)}</b><span class="tag">${esc(s.auth)}</span></div><code>${esc(s.url)}</code>
-    <div class="row g"><button onclick="${on ? 'disc()' : `start('${s.id}')`}">${on ? 'Disconnect' : 'Connect'}</button><button class="ghost" onclick="edit('${s.id}')">Edit</button><button class="ghost" onclick="del('${s.id}')">Delete</button></div></div>`;
+    <div class="row g"><button onclick="${on ? 'disc()' : `start('${s.id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${s.auth === 'oauth' && (on || s.token) ? `<button class="ghost" onclick="resetToken('${s.id}')">${on ? 'Disconnect &amp; reset token' : 'Reset token'}</button>` : ''}<button class="ghost" onclick="edit('${s.id}')">Edit</button><button class="ghost" onclick="del('${s.id}')">Delete</button></div></div>`;
   }).join('')}</div>`;
 }
 function edit(id) {
@@ -288,8 +311,8 @@ function show(r, raw = r) {
       h = `<table><thead><tr>${c.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(o => `<tr>${c.map(x => `<td>${esc(typeof o[x] === 'object' ? JSON.stringify(o[x]) : o[x])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     }
   } catch {}
-  h = h || `<pre>${esc(txt || JSON.stringify(raw, null, 2))}</pre>`;
-  $('#out').innerHTML = `<div class="tabs"><a class="on" onclick="tab(this,0)">Formatted</a><a onclick="tab(this,1)">Raw JSON</a>${r?.isError ? '<span class="tag err">isError</span>' : ''}</div><div class="box">${h}</div><div class="box" hidden><pre>${esc(JSON.stringify(raw, null, 2))}</pre></div>`;
+  h = h || `<pre>${jhtml(txt || raw)}</pre>`;
+  $('#out').innerHTML = `<div class="tabs"><a class="on" onclick="tab(this,0)">Formatted</a><a onclick="tab(this,1)">Raw JSON</a>${r?.isError ? '<span class="tag err">isError</span>' : ''}</div><div class="box">${h}</div><div class="box" hidden><pre>${jhtml(raw)}</pre></div>`;
 }
 function tab(a, i) { const p = a.parentElement; p.querySelectorAll('a').forEach(x => x.classList.remove('on')); a.classList.add('on'); const b = p.parentElement.querySelectorAll('.box'); b[0].hidden = !!i; b[1].hidden = !i; }
 
@@ -321,13 +344,13 @@ function vOAuth() {
   <label>Client ID<input class="mono" value="${esc(s.clientId || '')}" onchange="srv().clientId=this.value.trim();save()"></label>
   <label>Authorization code (captured automatically, or paste one)<input class="mono" value="${esc(s.code || '')}" onchange="srv().code=this.value.trim();save()"></label></div>
   <div class="steps">${STEPS.map(([t, d], i) => { const n = i + 1, x = steps[n] || {};
-    return `<details class="step ${x.st || ''}" ${x.d ? 'open' : ''}><summary><span class="num">${x.st === 'ok' ? '✓' : x.st === 'err' ? '!' : n}</span><b>${t}</b><span class="mut">${d}</span><button class="ghost sm" onclick="event.preventDefault();runStep(${n})">Run</button></summary>${x.d ? `<pre>${esc(JSON.stringify(x.d, null, 2))}</pre>` : ''}</details>`; }).join('')}</div>`;
+    return `<details class="step ${x.st || ''}" ${x.d ? 'open' : ''}><summary><span class="num">${x.st === 'ok' ? '✓' : x.st === 'err' ? '!' : n}</span><b>${t}</b><span class="mut">${d}</span><button class="ghost sm" onclick="event.preventDefault();runStep(${n})">Run</button></summary>${x.d ? `<pre>${jhtml(x.d)}</pre>` : ''}</details>`; }).join('')}</div>`;
 }
 
 function vLogs() {
   const o = $('#lf'), f = o ? o.value : '', foc = o && document.activeElement === o;
   const rows = logs.filter(l => (l.label + JSON.stringify(l.data)).toLowerCase().includes(f.toLowerCase())).slice(0, 150);
-  $('#view').innerHTML = `<div class="hd"><h2>Logs</h2><div class="row g"><input id="lf" style="width:220px;margin:0" placeholder="Filter traffic" value="${esc(f)}" oninput="vLogs()"><button class="ghost" onclick="logs=[];render()">Clear</button></div></div>${rows.map(l => `<details class="log ${l.dir}"><summary><span class="arrow">${l.dir === 'out' ? '→' : l.dir === 'in' ? '←' : '✕'}</span><b>${esc(l.label)}</b><span class="mut" style="margin-left:auto">${l.t}</span></summary><pre>${esc(typeof l.data === 'string' ? l.data : JSON.stringify(l.data, null, 2))}</pre></details>`).join('') || '<p class="mut">No traffic yet. Connect to a server to see JSON-RPC messages.</p>'}`;
+  $('#view').innerHTML = `<div class="hd"><h2>Logs</h2><div class="row g"><input id="lf" style="width:220px;margin:0" placeholder="Filter traffic" value="${esc(f)}" oninput="vLogs()"><button class="ghost" onclick="logs=[];render()">Clear</button></div></div>${rows.map(l => `<details class="log ${l.dir}"><summary><span class="arrow">${l.dir === 'out' ? '→' : l.dir === 'in' ? '←' : '✕'}</span><b>${esc(l.label)}</b><span class="mut" style="margin-left:auto">${l.t}</span></summary><pre>${jhtml(l.data)}</pre></details>`).join('') || '<p class="mut">No traffic yet. Connect to a server to see JSON-RPC messages.</p>'}`;
   if (foc) { const n = $('#lf'); n.focus(); n.setSelectionRange(f.length, f.length); }
 }
 
