@@ -20,7 +20,7 @@ When you host it, deploy `servers.json` in the same folder as `index.html`.
 
 | View | What it does |
 | --- | --- |
-| **Servers** | Add, edit and delete servers. Connect, disconnect, or reset the saved token. Each OAuth server with a token shows its state (valid, expiring, expired, rejected) and an **Inspect** button. **Add identity** copies a server so you can authorize it with different scopes or a different client name. **Reset servers** clears everything saved in the browser and reloads `servers.json`. |
+| **Servers** | One card per server, showing its connection status (with tool, resource and prompt counts when connected), endpoint, auth mode, scopes and token state (valid, expiring, expired, rejected). The card's main buttons are **Connect** or **Disconnect** and, for OAuth servers with a token, **Inspect token**. The **⋯** menu holds **Edit**, **Add identity** (copies a server so you can authorize it with different scopes or a different client name), **Reset token** and **Delete**. **Connect all** and **Add server** are at the top, and the **⋯** menu there has **Reset servers**, which clears everything saved in the browser and reloads `servers.json`. |
 | **Tools** | Lists the server's tools, with a filter box. Builds an input form from each tool's `inputSchema` (strings, numbers, booleans, enums, and JSON for objects and arrays). Results show as a table when they are an array of objects, or as syntax-colored JSON, with a **Raw JSON** tab for the full response. If a call fails with a `401` or `403`, the re-authorize options appear under the output. |
 | **Resources** | Lists resources and reads them with `resources/read`. |
 | **Prompts** | Lists prompts, takes their arguments, and calls `prompts/get`. |
@@ -85,7 +85,7 @@ Changes you make in the UI (adding, editing or deleting servers, scopes, tokens,
 
 ### Resetting servers
 
-**Reset servers** (top of the Servers view) asks for confirmation, then:
+**Reset servers** (in the **⋯** menu at the top of the Servers view) asks for confirmation, then:
 
 - clears everything MCPlay saved in the browser: added and edited servers, deleted-server markers, tokens, refresh tokens, client IDs, OAuth state and the custom redirect URI,
 - ends and disconnects any open sessions,
@@ -114,8 +114,8 @@ The redirect URI defaults to the page's own URL (`origin + pathname`) and can be
 
 ### Resetting the token
 
-- Connected OAuth server: **Disconnect & reset token** ends the session, disconnects, and clears the saved token, refresh token, token details, pending authorization code and debugger state.
-- Disconnected OAuth server with a saved token: **Reset token**. The token inspector has the same button.
+- Connected OAuth server: **Disconnect & reset token** (in the card's **⋯** menu) ends the session, disconnects, and clears the saved token, refresh token, token details, pending authorization code and debugger state.
+- Disconnected OAuth server with a saved token: **Reset token** (same menu). The token inspector has the same button.
 - **Reset** in the OAuth debugger also clears the client ID, discovered metadata and resource.
 - A `401` from the server does **not** clear the token. It is kept and marked expired, so you can still inspect it. See [Tokens, scopes and step-up](#tokens-scopes-and-step-up).
 
