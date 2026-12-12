@@ -71,7 +71,7 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 .srv-b{display:flex;flex-direction:column;gap:12px;padding:16px 16px 0;flex:1}
 .srv-t{display:flex;align-items:flex-start;gap:10px}.srv-t .dot{margin-top:6px}.srv-t>div{min-width:0;flex:1}
 .srv-t b{font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.srv-t small{display:block;color:var(--mut);font-size:12.5px}.srv.on .srv-t small{color:var(--ok)}
+.srv-t small{display:block;color:var(--mut);font-size:12.5px}.srv.on .srv-t small{color:var(--ok)}.srv-t small.sid,.srv.on .srv-t small.sid{color:var(--mut);font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
 .srv-t .tag{margin-left:0;flex:none}.srv-d{margin:-4px 0 0;color:var(--mut);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .urlr{display:flex;gap:8px;align-items:stretch}.urlr .url{flex:1;min-width:0}.urlr button{margin:0;padding:0 10px}
 .url{font:12.5px/1.4 var(--mono);color:var(--mut);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -912,7 +912,7 @@ function srvCard(s) {
   if ((oauth || cc) && (on || s.token)) menu.push(mi(on ? 'Disconnect &amp; reset token' : 'Reset token', `resetToken('${id}')`));
   menu.push('<hr>', mi('Delete', `del('${id}')`, 'danger'));
   return `<div class="card srv ${on ? 'on' : ''}"><div class="srv-b">
-    <div class="srv-t"><i class="dot ${on ? 'ok' : ''}"></i><div><b title="${esc(s.name)}">${esc(s.name)}</b><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (cc && !s.clientId ? 'Not connected · needs a client ID' : cc && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
+    <div class="srv-t"><i class="dot ${on ? 'ok' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (cc && !s.clientId ? 'Not connected · needs a client ID' : cc && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
     ${s.description ? `<p class="srv-d" title="${esc(s.description)}">${esc(s.description)}</p>` : ''}
     <div class="urlr"><div class="url" title="${esc(s.url)}">${esc(s.url)}</div><button class="ghost sm" onclick="copyUrl('${id}')" title="Copy the endpoint URL" aria-label="Copy URL of ${esc(s.name)}">Copy</button></div>
     <div class="kvg">${rows.map(([k, v]) => `<span class="mut">${k}</span><div>${v}</div>`).join('')}</div></div>
@@ -927,7 +927,9 @@ function vServers() {
 function edit(id) {
   const s = S.servers.find(x => x.id === id) || { name: '', url: '', auth: 'oauth', scopes: '', token: '' };
   $('#dlg').innerHTML = `<form method="dialog" id="f"><h3>${id ? 'Edit' : 'Add'} server</h3>
-  <label>Name<input name="name" value="${esc(s.name)}" required></label>
+  <div class="warn" id="ferr" hidden></div>
+  <label>Name <span class="mut">(shown on the card; defaults to the id)</span><input name="name" value="${esc(s.name)}" autocomplete="off"></label>
+  <label>ID <span class="mut">${id ? '(fixed after creation: tokens, keys and logs are stored under it)' : '(letters, digits, - and _; filled in from the name until you edit it)'}</span><input name="id" class="mono" autocomplete="off" value="${esc(id || '')}" ${id ? 'readonly' : 'placeholder="crm-pipeline-bot"'}></label>
   <label>Description <span class="mut">(shown on the card, max 2 lines)</span><input name="description" maxlength="160" placeholder="What is this server and what is it for?" value="${esc(s.description || '')}"></label>
   <label>MCP endpoint URL<input name="url" class="mono" type="url" value="${esc(s.url)}" required></label>
   <label>Authentication<select name="auth" onchange="$('#ccf').hidden = this.value !== 'client_credentials'">${Object.keys(AUTH).map(a => `<option ${a === s.auth ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
@@ -942,8 +944,19 @@ function edit(id) {
   <label>Bearer token (used for bearer auth)<input name="token" class="mono" value="${esc(s.token || '')}"></label>
   <div class="row g"><button>Save server</button><button type="button" class="ghost" onclick="$('#dlg').close()">Cancel</button></div></form>`;
   $('#dlg').showModal();
+  const slug = v => String(v || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^[-_]+|[-_]+$/g, '');
+  if (!id) { const fn = $('#f [name=name]'), fi = $('#f [name=id]'); let hand = false; fi.oninput = () => { hand = fi.value !== ''; }; fn.oninput = () => { if (!hand) fi.value = slug(fn.value); }; }
   $('#f').onsubmit = e => {
     const f = Object.fromEntries(new FormData(e.target)), cc = f.auth === 'client_credentials';
+    const fail = m => { e.preventDefault(); const w = $('#ferr'); w.textContent = m; w.hidden = false; w.scrollIntoView({ block: 'nearest' }); };
+    f.name = (f.name || '').trim();
+    if (id) { delete f.id; f.name = f.name || id; }
+    else {
+      f.id = (f.id || '').trim() || slug(f.name) || 's' + Date.now().toString(36);
+      if (!/^[A-Za-z0-9_-]+$/.test(f.id)) return fail('The id may only contain letters, digits, - and _.');
+      if (S.servers.some(x => x.id === f.id)) return fail('A server with the id "' + f.id + '" already exists. Pick another id.');
+      f.name = f.name || f.id;
+    }
     if (cc) f.clientId = (f.clientId || '').trim(); else { delete f.clientId; delete f.clientAuth; delete f.authMethod; }
     if (id) {
       // a new URL or auth mode is a new connection; a new client ID is a new principal. Either way the old secret and token go.
@@ -953,7 +966,7 @@ function edit(id) {
       if (f.token !== s.token) Object.assign(s, { refresh: '', exp: 0, grant: null, expired: false, challenge: null });
       Object.assign(s, f);
     }
-    else S.servers.push({ ...s, ...f, id: 's' + Date.now().toString(36) });
+    else S.servers.push({ ...s, ...f });
     save(); render();
   };
 }
