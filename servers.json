@@ -2,14 +2,14 @@
   "servers": [
     {
       "id": "crm",
-      "name": "CRM Demo",
+      "name": "CRM: On behalf of agents",
       "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
       "auth": "oauth",
       "scopes": "crm:deals.read crm:deals.write"
     },
     {
       "id": "crm-pipeline-bot",
-      "name": "CRM: pipeline-bot (system agent)",
+      "name": "CRM: System agents (acting as itself)",
       "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
       "auth": "client_credentials",
       "clientId": "pipeline-bot",
