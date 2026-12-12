@@ -1,6 +1,6 @@
 # MCPlay
 
-A browser-based playground for testing [Model Context Protocol](https://modelcontextprotocol.io) servers. Connect to a remote MCP server over streamable HTTP, browse its tools, resources and prompts, run them, and watch the raw JSON-RPC traffic. It includes a step-by-step OAuth 2.1 + PKCE debugger that follows the MCP authorization discovery flow, and a token inspector that shows what a token actually grants, with scope step-up and refresh-token support.
+A browser-based playground for testing [Model Context Protocol](https://modelcontextprotocol.io) servers. Connect to a remote MCP server over streamable HTTP, browse its tools, resources and prompts, run them, and watch the raw JSON-RPC traffic. It includes a step-by-step OAuth 2.1 + PKCE debugger that follows the MCP authorization discovery flow, and a token inspector that shows what a token actually grants, with scope step-up and refresh-token support. It can also connect as a **system agent** (client credentials, with a secret or a signed key) and compare what a delegated user and a system agent are each allowed to do.
 
 No build step, no dependencies. The app is a single file, `index.html`. The list of servers lives in `servers.json` next to it, so you can add servers without touching the source.
 
@@ -24,18 +24,19 @@ When you host it, deploy `servers.json` in the same folder as `index.html`.
 | **Tools** | Lists the server's tools, with a filter box. Builds an input form from each tool's `inputSchema` (strings, numbers, booleans, enums, and JSON for objects and arrays). Results show as a table when they are an array of objects, or as syntax-colored JSON, with a **Raw JSON** tab for the full response. If a call fails with a `401` or `403`, the re-authorize options appear under the output. |
 | **Resources** | Lists resources and reads them with `resources/read`. |
 | **Prompts** | Lists prompts, takes their arguments, and calls `prompts/get`. |
-| **Compare** | Runs the same tool call under several connected identities and shows where the results differ. A `403` column also shows which scope the server asked for. |
+| **Compare** | Runs the same tool call, or a grid of scenarios, under several connected identities and shows where the results differ. See [Compare](#compare). A `403` column also shows which scope the server asked for. |
 | **OAuth debugger** | Runs the OAuth flow one step at a time and shows each response. You can edit the redirect URI, client ID, scopes and authorization code by hand. A sixth step exercises the refresh token. |
 | **Token inspector** | Decodes the access token and shows its scopes, subject, expiry and any `act` or `azp` claims. For opaque tokens it shows the `scope` and `expires_in` from the token response. Refresh the token, change its scopes, or step up from here. See [Tokens, scopes and step-up](#tokens-scopes-and-step-up). |
 | **Logs** | Every request and response, with timing and a filter. Requests show the method, URL, headers and body, so you can see the `Authorization`, `Mcp-Session-Id` and `MCP-Protocol-Version` headers that were actually sent. The access token in request headers is shortened in the log (prefix, suffix and length). SSE events appear as they arrive. The most recent 150 matching entries are shown. |
 
 ## Servers and authentication
 
-Each server has a name, an MCP endpoint URL, an auth mode and (for OAuth) a scope string.
+Each server has a name, an MCP endpoint URL, an auth mode and (for OAuth and client credentials) a scope string.
 
 | Auth mode | Behaviour |
 | --- | --- |
 | `oauth` | Runs the OAuth flow below and sends the resulting access token as a bearer token. |
+| `client_credentials` | A **system agent**: authenticates as itself with a client ID and a secret you type in, gets a short-lived scoped token from the token endpoint, and sends it as a bearer token. No user, no redirect, no refresh token. See [System agents](#system-agents-client-credentials). |
 | `bearer` | Sends the token you paste into the server's edit dialog. The token inspector can still decode it if it is a JWT. |
 | `none` | Sends no `Authorization` header. |
 
@@ -67,10 +68,23 @@ The servers MCPlay offers come from `servers.json`, which is read every time the
 | `url` | Yes | The MCP endpoint. Entries without one are skipped. |
 | `name` | Yes, unless `id` is set | Display name. |
 | `id` | No | Stable identifier. If omitted, it is made from `name`. It is lowercased and anything other than letters, digits, `-` and `_` becomes `-`. If two entries end up with the same id, the first one is used. |
-| `auth` | No | `oauth`, `bearer` or `none`. Defaults to `oauth`. |
+| `auth` | No | `oauth`, `client_credentials`, `bearer` or `none`. Defaults to `oauth`. |
 | `scopes` | No | Space-separated OAuth scopes. These are pre-checked in the scope picker when you connect. If empty, the `scope` from the server's `WWW-Authenticate` challenge is pre-checked when it has one. Your choice in the picker is saved back to the server, so it is the starting point next time. |
 | `clientName` | No | Name sent at client registration. Defaults to `MCPlay`. |
-| `clientId`, `token` | No | Leave these empty. See [Storage and security](#storage-and-security). |
+| `clientId` | No | Leave empty for `oauth` (it is registered for you). For `client_credentials` it is the agent's client ID, for example `pipeline-bot`. A client ID is not a secret. |
+| `clientAuth` | No | `client_credentials` only. `basic` (default, `client_secret_basic`: `Authorization: Basic`) or `post` (`client_secret_post`: secret in the request body). |
+| `authMethod` | No | `client_credentials` only. `secret` (default) or `jwt` (signed key, `private_key_jwt`). |
+| `token` | No | Leave this empty. See [Storage and security](#storage-and-security). |
+
+There is no `secret` field. A client secret in `servers.json` would be ignored, and it would be public anyway.
+
+Beside `servers`, the file can have a top-level `scenarios` array of preset [Compare](#compare) calls, each with a `tool`, an optional `name` and optional `args`:
+
+```json
+"scenarios": [{ "name": "Who am I", "tool": "whoami_permissions", "args": {} }]
+```
+
+Entries without a `tool` are skipped. Presets are read on every load, so editing them needs no reset.
 
 Nothing about the user or the token is hardcoded: the user identity is decided by your server during authorization. Keep `id` stable once people have used a server, because the id is what links a server to its saved state in the browser.
 
@@ -87,7 +101,7 @@ Changes you make in the UI (adding, editing or deleting servers, scopes, tokens,
 
 **Reset servers** (in the **⋯** menu at the top of the Servers view) asks for confirmation, then:
 
-- clears everything MCPlay saved in the browser: added and edited servers, deleted-server markers, tokens, refresh tokens, client IDs, OAuth state and the custom redirect URI,
+- clears everything MCPlay saved in the browser: added and edited servers, deleted-server markers, tokens, refresh tokens, client IDs, OAuth state, the custom redirect URI, system agent secrets, signing keys and Compare scenarios you added,
 - ends and disconnects any open sessions,
 - reloads `servers.json`, so the list is back to exactly what the file contains.
 
@@ -122,6 +136,44 @@ The redirect URI defaults to the page's own URL (`origin + pathname`) and can be
 After a reset, the next **Connect** runs the full OAuth flow again. The saved client ID is reused, so the server's registration list does not grow on every run. Only **Reset** in the debugger (or changing the server URL) forgets it.
 
 These only affect one server. To clear everything, use [Reset servers](#resetting-servers).
+
+### System agents (client credentials)
+
+A server with `auth: client_credentials` connects as a **system agent**: a principal with no human behind it. Its authority is whatever an admin granted that agent, and nothing is inherited from a user. Compare the user flow, where a person logs in at the server and nothing is typed into MCPlay.
+
+| | Delegated agent (`oauth`) | System agent (`client_credentials`) |
+| --- | --- | --- |
+| What proves identity | A person logging in at the server | A secret held by the agent |
+| What you enter in MCPlay | Nothing, the browser redirects away | Client ID and secret |
+| Who sees the credential | Only the server's login page | Whoever has the secret **is** the agent |
+
+**Connecting.** **Connect** asks for the client ID and secret (the client ID is prefilled from the server). MCPlay discovers the token endpoint, then sends `POST` with `grant_type=client_credentials`, plus `resource` (RFC 8707) and the server's saved `scope`. With `clientAuth: basic` the credentials go in an `Authorization: Basic` header, form-encoded first as RFC 6749 §2.3.1 asks. With `post` they go in the body. The Logs show the request with the secret hidden and the access token shortened.
+
+**No refresh token.** When the token is within 30 seconds of expiry, or the server answers `401`, MCPlay authenticates again with the secret, once, and retries the call. The Logs say why (`about to expire`, `after 401`, `token was rejected earlier`, `manual`). Parallel calls share one token request.
+
+**Where the secret lives.** In `sessionStorage` under `mcplay_cc_<server id>`: this tab only, gone when the tab closes, never in the saved server and never in `localStorage`. The card shows `held for this tab` or `not entered`. In the card's **⋯** menu, **Change secret…** replaces the client ID or secret, **Forget secret** removes the secret (the token stays until it expires), and **Disconnect & reset token** clears the token only. The secret is also forgotten when you delete the server, change its URL, auth mode or client ID, or use **Reset servers**. **Add identity** copies the server without a secret.
+
+**Rejected credentials.** If the token endpoint answers `invalid_client` (or `401`), MCPlay stops retrying and the next **Connect** asks for the credentials again. **Connect all** skips that server.
+
+**Token inspector.** Shows a **Principal** card (channel `mcp_system`, client ID, client authentication method, whether a secret is held) above the usual token and scope details. **Get new token** authenticates again. A `403 insufficient_scope` offers **Request a token with …**, which adds the scope to the server and asks for a new token. The server may still refuse, because an admin decides what an agent may hold.
+
+**OAuth debugger.** For these servers it shows four steps: discover metadata (with warnings when `grant_types_supported` or `token_endpoint_auth_methods_supported` lack what you chose; missing fields are only warnings), credentials, request token, connect. There is no redirect URI or authorization code.
+
+**After editing `servers.json`.** New entries are added on the next load, but a browser that already saved a server keeps its old scopes and client ID until you use **Reset servers**.
+
+### Compare
+
+Connect two or more identities. Each is labelled `delegated (user)` or `system agent`, with its client ID.
+
+- **Run under each selected identity** runs one call in parallel.
+- **Add to grid** saves the call in the form as a scenario (in `localStorage`; Reset servers removes it). **Run grid** runs every scenario under every selected identity and outlines the cells that differ.
+- Grid calls run one at a time. Writes are real, so one identity’s write changes what the next one sees.
+- A tool missing from an identity’s `tools/list` is still called and marked **not listed**, which shows whether the server enforces access.
+- Preset scenarios go in `servers.json`: `"scenarios": [{ "name": "…", "tool": "…", "args": {} }]`.
+
+### Signed key (`private_key_jwt`)
+
+Choose **Signed key** as the credential. On Connect, generate an ES256 key pair (or import a private JWK), copy the public key and register it with the authorization server. The private key is stored non-extractable in IndexedDB and is deleted with the server, on URL or auth mode change, and by Reset servers. Each token request signs a new 60 second assertion whose `aud` is the issuer identifier ([RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)). The OAuth debugger shows it and lets you override claims to see failures.
 
 ## Tokens, scopes and step-up
 
@@ -172,6 +224,61 @@ The new authorization asks for the scopes already held, the configured scopes, a
 
 Step-up reacts to HTTP-level `403` responses only. A tool that reports a missing scope as a normal result with `isError` is not detected.
 
+## Demo script: user vs system agent
+
+A 10 minute walk-through for showing that the same MCP server gives different answers to a person's agent and to a system agent. It assumes the CRM demo server with the two entries from `servers.json` (`crm`, delegated, and `crm-pipeline-bot`, a system agent). Replace the angle-bracket parts with real user names and tool names. Only `whoami_permissions` is a preset.
+
+**Before you start.** Have the pipeline-bot secret ready (many servers show a secret only once, when it is created or regenerated). Open MCPlay in a fresh tab, and use **⋯ → Reset servers** if you used it before.
+
+1. **Two identities, one server.** On **Servers** point out the two cards. Both use the same URL. One says `oauth`, the other `client_credentials` and `Secret: not entered`.
+2. **Delegated agent.** Press **Connect** on `CRM Demo`. In the scope picker leave `crm:deals.read` and `crm:deals.write` checked and press **Authorize**. Log in at the CRM as `<user>`. Say: the password went to the CRM, never to MCPlay.
+3. **Look at the token.** Open **Token inspector**. Show `sub` (the user), `scope`, and the `azp` and `act` rows. Say: this token is a person's authority, handed to an agent. Note the refresh token.
+4. **System agent.** Back on **Servers**, press **Connect** on `CRM: pipeline-bot`. Enter the secret. Say: the client ID is not secret, the secret is, and whoever holds it is the agent.
+5. **Look at that token.** In **Token inspector** pick the agent. Show the **Principal** card (`mcp_system`, `pipeline-bot`, `client_secret_basic`), no user in `sub`, and the note that there is no refresh token.
+6. **Logs.** Open **Logs**, filter on `/token`. Show the request with `Basic ••••••` and the shortened access token. Say: the secret is never written to the log or to `localStorage`.
+7. **Compare.** Open **Compare**. Both identities show their kind and client ID. Run `whoami_permissions` under each selected identity. The columns differ, and the differing one is outlined.
+8. **Scenario grid.** Pick a call from the form and press **Add to grid** for each of: list deals, update a deal stage `<tool>`, delete a deal `<tool>`, read a confidential note `<tool>`. Press **Run grid**. Read the table column by column: what the user may do, and what the agent may do. A cell marked `not listed` means the tool was hidden from that identity but called anyway, which shows whether the server enforces access or only hides tools. Run write scenarios last, since they change data.
+9. **Step-up.** Call a tool that needs `crm:admin`. Under the delegated identity the button is **Re-authorize with crm:admin**, and a person can consent to it. Under the agent it is **Request a token with crm:admin**, and the server should refuse, because an admin decides what an agent holds.
+10. **Rotate the secret.** In the CRM admin UI regenerate the agent's secret. In MCPlay wait for the token to expire or press **Get new token** in the inspector: the Logs show `invalid_client`, the card says the credentials were rejected, and **Connect all** skips it. Press **Connect**, enter the new secret, and the agent is back. **⋯ → Change secret…** does the same without waiting.
+11. **Optional: signed key.** Add an identity (**⋯ → Add identity**). In the dialog that opens, enter the client ID (the copy starts without one) and set **Credential** to **Signed key**. On Connect, generate a key, copy the public JWK, register it for the agent in the CRM, and connect. In the **OAuth debugger** show the decoded assertion, then override `aud` and watch the server refuse it.
+12. **Clean up.** **⋯ → Reset servers**. The secret and key are gone from the browser.
+
+## Testing
+
+### Manual test list
+
+Run this after a change to the auth code, against the real CRM (or the mock in `dev/`). The right column says which script covers the item, so you can skip it when the script passed.
+
+| # | Check | Automated by |
+| --- | --- | --- |
+| 1 | A wrong secret shows `invalid_client`, the card says the credentials were rejected, and the next **Connect** asks again. | `test_system_agent.py` |
+| 2 | The secret never appears in **Logs**, not as text and not as Base64 in an `Authorization: Basic` header. | `test_system_agent.py` |
+| 3 | The secret is not in `localStorage`. It is in `sessionStorage` under `mcplay_cc_<id>`. | `test_system_agent.py` |
+| 4 | The secret is removed when you delete the server, change its URL, change its auth mode or client ID, and by **Reset servers**. | `test_system_agent.py` (URL, Reset servers); delete and auth mode change by hand |
+| 5 | A signing key is removed in the same cases, and the private key is not extractable and not in web storage. | `test_jwt.py` (not extractable, not in storage); removal cases by hand |
+| 6 | The token renews before it expires (under 30 seconds left) and once after a `401`, and parallel calls share one token request. The Logs give the reason. | `test_system_agent.py` |
+| 7 | Both `client_secret_basic` and `client_secret_post` work, including a secret with characters such as `: + / % & =`. | `test_system_agent.py` |
+| 8 | A `403 insufficient_scope` offers **Request a token with …** for an agent and **Re-authorize with …** for a user. | `test_system_agent.py` (agent); user by hand |
+| 9 | Signed key: a correct assertion connects. A wrong `aud` and a reused `jti` are refused. | `test_jwt.py` |
+| 10 | Compare shows both identities with their kind and client ID, the single run highlights the differing column, and the grid marks `not listed` and differing cells. | `test_compare.py` |
+| 11 | **Copy** and **Replace** in the signing key dialog, the **Credential** switch in the server dialog, and **Delete key**. | by hand |
+| 12 | The delegated flow still works: connect, refresh, reset token, step-up. | by hand |
+| 13 | With the real CRM: the agent connects, `whoami_permissions` differs from the user's, and the CRM accepts `ES256` assertions with `aud` set to its issuer. | by hand |
+
+### Automated checks (`dev/`)
+
+The scripts in `dev/` drive MCPlay in headless Chromium against a mock CRM. They never touch your real servers (they intercept `servers.json`). They need Node, Python and Playwright for Python (`pip install playwright && playwright install chromium`):
+
+```bash
+node dev/mock-crm.js &              # mock CRM on port 8787
+python3 -m http.server 8080 &       # MCPlay on port 8080
+python3 dev/test_system_agent.py    # secret mode
+python3 dev/test_jwt.py             # signed key mode
+python3 dev/test_compare.py         # Compare and the scenario grid
+```
+
+Each script prints one `PASS` or `FAIL` line per check and a count at the end. Run `curl localhost:8787/_ctl/reset` between runs if you changed the mock's state by hand. See `dev/README.md` for the mock's test controls.
+
 ## Protocol notes
 
 - Transport: JSON-RPC 2.0 over streamable HTTP (`POST` to the endpoint). Both `application/json` and `text/event-stream` responses are handled. SSE responses are read as a stream, and each event is logged as it arrives.
@@ -182,7 +289,16 @@ Step-up reacts to HTTP-level `403` responses only. A tool that reports a missing
 
 ## Storage and security
 
-Servers, access tokens, refresh tokens, token details (expiry, granted scope, the last `401` or `403` challenge), client IDs and authorization codes are saved in plain text in the browser's localStorage, under `mcplay_v1` (state) and `mcplay_pending` (an in-progress OAuth authorization). **Reset servers** removes both. The Logs show token endpoint responses in full, including tokens. Use MCPlay as a development tool, not on a shared machine or with production credentials.
+Servers, access tokens, refresh tokens, token details (expiry, granted scope, the last `401` or `403` challenge), client IDs and authorization codes are saved in plain text in the browser's localStorage, under `mcplay_v1` (state) and `mcplay_pending` (an in-progress OAuth authorization). **Reset servers** removes both. The Logs show OAuth token endpoint responses in full, including tokens. System agent token responses are logged with the access token shortened, and client secrets and `Authorization: Basic` headers are never logged.
+
+Two things are saved somewhere else:
+
+- A system agent's **client secret** is kept in `sessionStorage` (this tab only, key `mcplay_cc_<server id>`). It is removed by **Reset servers**, and it is never in `localStorage`.
+- A **signing key** (`private_key_jwt`) is kept in IndexedDB (database `mcplay_keys`) as a non-extractable key, so page scripts can sign with it but cannot read it back. It survives a reload, and is removed with the server, on a URL or auth mode change, and by **Reset servers**. Only the public JWK is ever shown.
+
+Compare scenarios you add are in `localStorage` under `mcplay_v1_scen`.
+
+Use MCPlay as a development tool, not on a shared machine or with production credentials.
 
 `servers.json` is a static file that anyone who can open the page can also download. Put only non-secret settings in it. Don't commit tokens or client secrets there; enter them in the UI instead, where they stay in that browser.
 
@@ -200,6 +316,15 @@ Servers, access tokens, refresh tokens, token details (expiry, granted scope, th
 - **Token rejected after changing the redirect URI or client name.** A new client is registered automatically in that case. If you pasted a Client ID by hand, it is reused as is, so use the debugger's **Reset** to register a fresh one.
 - **The token expired and Connect ran the full OAuth flow.** There is no refresh token, or the server rejected it. Check the token inspector for "no refresh token" and the Logs for the refresh response. Some servers only issue refresh tokens when `offline_access` is requested.
 - **A scope I requested is missing from the token.** The server decides what to grant. The inspector lists requested-but-not-granted scopes, and the token response in the Logs shows what came back.
+- **System agent: `invalid_client`.** The client ID or secret is wrong, or the secret was regenerated or the agent disabled or expired on the server. Enter the credentials again with **Connect** or **Change secret…**.
+- **System agent: token request fails with a network or CORS error.** The token endpoint must allow this origin, the `POST` method and the `Authorization` header (`Access-Control-Allow-Headers`). With `clientAuth: post` there is no `Authorization` header, which is a useful way to tell the two apart.
+- **System agent: the token has fewer scopes than requested.** The server decides what the agent may hold. The inspector lists requested-but-not-granted scopes.
+- **Signed key: `invalid_client` right after generating a key.** The server does not know the public key yet. Copy the public JWK from the Connect dialog (or the OAuth debugger, step 2) and register it for the agent, with the same `kid`.
+- **Signed key: the server rejects the assertion.** Open the OAuth debugger, step 3, and compare the decoded assertion with what the server requires. MCPlay signs with `ES256`, sets `iss` and `sub` to the client ID, and `aud` to the issuer identifier as a single string. The server must accept `ES256` and look the key up by `kid`.
+- **Signed key: "metadata issuer … does not match …".** The `issuer` in the authorization server's metadata differs from the authorization server URL MCPlay asked for. The `aud` rule needs them to agree, so fix the server's metadata.
+- **Signed key: the key is gone after a URL or auth mode change.** That is intended. Generate or import a key again.
+- **Compare: a cell says `not listed`.** The identity's `tools/list` did not include that tool, but MCPlay called it anyway. A successful result means the server does not enforce what it advertises. A `403` means it does.
+- **Compare: the grid changed my data.** Grid calls are real calls. Use read-only scenarios, or put the write last.
 
 ## Limitations
 
@@ -208,4 +333,14 @@ Servers, access tokens, refresh tokens, token details (expiry, granted scope, th
 - Client to server only. Server-initiated messages (notifications, sampling, elicitation) are shown in the log when they arrive on a response stream, but are not acted on.
 - No resumable SSE streams (`Last-Event-ID`) and no standalone `GET` stream.
 - Plain HTTP transport only. No stdio servers.
+- MCPlay does not declare the `io.modelcontextprotocol/oauth-client-credentials` capability in `initialize` (it sends empty capabilities, for every auth mode). A server that insists on that declaration would need it added.
+- A system agent's secret is typed again in every new tab. There is no vault.
+- The scenario grid runs sequentially, so a large grid under many identities is slow, and there is no cancel button other than leaving the Compare view.
 - Only the server list can be set from `servers.json`. The redirect URI is set per browser in the OAuth debugger.
+
+## Code layout
+
+Still one file, `index.html`. The script is split into labelled sections, in this order: server list and storage, shell, tokens, auth strategies, client credentials (system agents), signed key, MCP transport, OAuth debugger, views, compare, boot.
+
+- **Storage.** Everything saved in the browser goes through the `store` object (`load`, `save`, `clearAll`, and `store.pending` for OAuth state that survives the redirect). Nothing else calls `localStorage`.
+- **Auth modes.** Each mode is one entry in the `AUTH` registry, and the transport and connect flow call `authOf(s)` instead of checking `s.auth`. The hooks are documented in the comment above `AUTH`. A new mode is a new entry there, and it shows up in the server dialog and is accepted by `servers.json` automatically.

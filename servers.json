@@ -5,7 +5,18 @@
       "name": "CRM Demo",
       "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
       "auth": "oauth",
-      "scopes": "crm:read crm:write crm:admin"
+      "scopes": "crm:deals.read crm:deals.write"
+    },
+    {
+      "id": "crm-pipeline-bot",
+      "name": "CRM: pipeline-bot (system agent)",
+      "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
+      "auth": "client_credentials",
+      "clientId": "pipeline-bot",
+      "scopes": "crm:deals.read crm:deals.write"
     }
+  ],
+  "scenarios": [
+    { "name": "Who am I", "tool": "whoami_permissions" }
   ]
 }

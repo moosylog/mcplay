@@ -59,7 +59,7 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 #toast.show{opacity:1;transform:none}#toast.ok{border-left-color:var(--ok)}#toast.err{border-left-color:var(--err)}
 @media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}nav{flex-direction:row;overflow-x:auto;flex-basis:100%;order:3}.pill{margin-left:auto}.split{grid-template-columns:1fr}main{padding:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.col.diff{border-color:#f4b26a}.col.bad{border-color:var(--err)}.col h4{margin:0 0 8px;display:flex;gap:8px;align-items:center;font-size:14px}.chk{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)}.chk input{width:auto;margin:0}.tag.warn2{color:#f4b26a;border-color:#f4b26a}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.col.diff{border-color:#f4b26a}.col.bad{border-color:var(--err)}.col h4{margin:0 0 8px;display:flex;gap:8px;align-items:center;font-size:14px}.chk{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)}.chk input{width:auto;margin:0}.who{display:block;font-weight:400;font-size:12px;color:var(--mut);overflow-wrap:anywhere}.who b{color:var(--tx);font-weight:600}.grid{overflow-x:auto}.grid td{vertical-align:top;min-width:160px}.grid td.diff{outline:1px solid #f4b26a;outline-offset:-2px}.grid pre{max-height:180px;max-width:320px}.tag.warn2{color:#f4b26a;border-color:#f4b26a}
 .chip{display:inline-block;font:12px/1.6 var(--mono);border:1px solid var(--line);border-radius:6px;padding:0 8px;margin:0 6px 6px 0}.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.err{color:var(--err);border-color:var(--err)}.chip.w{color:#f4b26a;border-color:#f4b26a}.row .chip{margin:0}
 .chk.v{flex-direction:column;gap:8px}.chk.v small{color:var(--mut)}#scl:empty::before{content:'No scopes advertised or configured. Add one below.';color:var(--mut)}
 .kv td:first-child{white-space:nowrap;color:var(--mut);width:1%;padding-right:22px;vertical-align:top}.kv pre{max-height:none;margin:4px 0 0}
@@ -115,17 +115,42 @@ function hl(s) {
 }
 const jhtml = d => { if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return esc(d); } } return hl(JSON.stringify(d, null, 2)); };
 /* ---------- server list: servers.json (defaults) + localStorage (user changes) ---------- */
-const LS = 'mcplay_v1', PENDING = 'mcplay_pending', SERVERS_URL = 'servers.json';
+const LS = 'mcplay_v1', PENDING = 'mcplay_pending', CC = 'mcplay_cc_', SERVERS_URL = 'servers.json';
 let S = { active: '', servers: [], deleted: [] }, DEFAULTS = [], loadErr = '';
-const save = () => localStorage.setItem(LS, JSON.stringify(S));
+/* All browser persistence goes through `store`. Nothing else touches localStorage or sessionStorage directly. */
+const store = {
+  load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } },
+  save() { localStorage.setItem(LS, JSON.stringify(S)); },
+  clearAll() { localStorage.removeItem(LS); localStorage.removeItem(PENDING); localStorage.removeItem(LS + '_scen'); store.secret.clear(); store.key.clear(); },
+  pending: { // OAuth flow state that has to survive the redirect to the authorization server
+    get: () => JSON.parse(localStorage.getItem(PENDING) || 'null'),
+    set: v => localStorage.setItem(PENDING, JSON.stringify(v)),
+    clear: () => localStorage.removeItem(PENDING),
+  },
+  key: { // signing keys of system agents, { privateKey, jwk, kid } per server id, in IndexedDB; `all` is the in-memory copy
+    all: {},
+    async load() { try { const [k, v] = await Promise.all([idb('readonly', o => o.getAllKeys()), idb('readonly', o => o.getAll())]); k.forEach((id, i) => this.all[id] = v[i]); } catch {} },
+    async put(id, v) { this.all[id] = v; try { await idb('readwrite', o => o.put(v, id)); } catch { toast('Could not store the key. It lasts until reload.', 'err'); } },
+    del(id) { delete this.all[id]; idb('readwrite', o => o.delete(id)).catch(() => {}); },
+    clear() { this.all = {}; idb('readwrite', o => o.clear()).catch(() => {}); },
+  },
+  secret: { // client secrets of system agents: sessionStorage only (this tab, gone when it closes), never in S or localStorage
+    get: id => { try { return sessionStorage.getItem(CC + id) || ''; } catch { return ''; } },
+    set: (id, v) => { try { v ? sessionStorage.setItem(CC + id, v) : sessionStorage.removeItem(CC + id); } catch {} },
+    clear() { try { Object.keys(sessionStorage).filter(k => k.startsWith(CC)).forEach(k => sessionStorage.removeItem(k)); } catch {} },
+  },
+};
+const getSecret = store.secret.get, setSecret = store.secret.set, forgetSecret = id => store.secret.set(id, '');
+const save = () => store.save();
 const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
 function clean(x) {
   const id = x && slug(x.id || x.name);
   if (!id || !x.url) return null;
-  return { id, name: String(x.name || id), url: String(x.url), auth: ['oauth', 'bearer', 'none'].includes(x.auth) ? x.auth : 'oauth', scopes: String(x.scopes || ''), clientName: String(x.clientName || ''), clientId: String(x.clientId || ''), token: String(x.token || '') };
+  return { id, name: String(x.name || id), url: String(x.url), auth: Object.hasOwn(AUTH, x.auth) ? x.auth : 'oauth', scopes: String(x.scopes || ''), clientName: String(x.clientName || ''), clientId: String(x.clientId || ''), token: String(x.token || ''), authMethod: x.authMethod === 'jwt' ? 'jwt' : 'secret', clientAuth: x.clientAuth === 'post' ? 'post' : 'basic' };
 }
+let SCEN = []; // preset Compare scenarios from servers.json
 async function loadDefaults() {
-  loadErr = ''; DEFAULTS = [];
+  loadErr = ''; DEFAULTS = []; SCEN = [];
   try {
     const r = await fetch(SERVERS_URL, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -133,13 +158,13 @@ async function loadDefaults() {
     if (!Array.isArray(list)) throw new Error('expected a "servers" array');
     const seen = new Set();
     DEFAULTS = list.map(clean).filter(x => x && !seen.has(x.id) && seen.add(x.id));
+    SCEN = (Array.isArray(j.scenarios) ? j.scenarios : []).filter(x => x?.tool);
   } catch (e) { loadErr = e.message; }
 }
 /* Cache wins for servers the user has already seen; new servers in servers.json are appended
    unless the user deleted them. */
 function init() {
-  let c = null; try { c = JSON.parse(localStorage.getItem(LS) || 'null'); } catch {}
-  S = { active: '', servers: [], deleted: [], ...c };
+  S = { active: '', servers: [], deleted: [], ...store.load() };
   if (!Array.isArray(S.servers)) S.servers = [];
   if (!Array.isArray(S.deleted)) S.deleted = [];
   const have = new Set(S.servers.map(s => s.id));
@@ -147,9 +172,10 @@ function init() {
   if (!S.servers.some(s => s.id === S.active)) S.active = S.servers[0]?.id || '';
 }
 async function resetServers() {
-  if (!confirm('Reset servers?\n\nThis clears everything saved in this browser (added or edited servers, tokens, OAuth state) and reloads the list from ' + SERVERS_URL + '.')) return;
-  Object.keys(live).forEach(k => { endSession(k); delete live[k]; }); tool = null; steps = {}; cmpRes = null;
-  localStorage.removeItem(LS); localStorage.removeItem(PENDING);
+  if (!confirm('Reset servers?\n\nThis clears everything saved in this browser (added or edited servers, tokens, signing keys, OAuth state) and reloads the list from ' + SERVERS_URL + '.')) return;
+  Object.keys(live).forEach(k => { endSession(k); delete live[k]; }); tool = null; steps = {}; cmpRes = gridRes = null;
+  [ccBad, ccErr].forEach(o => Object.keys(o).forEach(k => delete o[k]));
+  store.clearAll();
   await loadDefaults(); init(); render();
   toast(loadErr ? 'Cache cleared, but ' + SERVERS_URL + ' could not be loaded.' : 'Servers reset to ' + SERVERS_URL, loadErr ? 'err' : 'ok');
 }
@@ -238,7 +264,7 @@ setInterval(() => {
 
 function storeTokens(s, d, via) {
   s.token = d.access_token;
-  if (d.refresh_token) s.refresh = d.refresh_token; else if (via === 'authorization_code') s.refresh = '';
+  if (d.refresh_token) s.refresh = d.refresh_token; else if (via === 'authorization_code' || via === 'client_credentials') s.refresh = '';
   s.grant = { scope: d.scope ?? (via === 'refresh_token' ? s.grant?.scope : undefined), expires_in: d.expires_in, token_type: d.token_type, at: Date.now(), via, requested: s.requested || '' };
   const ei = Number(d.expires_in); s.exp = ei > 0 ? Date.now() + ei * 1000 : 0;
   s.expired = false; s.challenge = null;
@@ -289,10 +315,13 @@ function challengeBar(id) {
   const s = S.servers.find(x => x.id === id), c = s?.challenge; if (!c) return '';
   const need = splitSc(c.scope).filter(x => /^[\w:.\/@+-]+$/.test(x)), q = need.join(' ');
   const title = c.status === 401 ? `401${c.error ? ' ' + esc(c.error) : ''}: token rejected` : `403 ${esc(c.error || 'Forbidden')}`;
-  const acts = c.status === 401
+  const sys = s.auth === 'client_credentials';
+  const acts = sys
+    ? (c.status === 401 ? `<button onclick="doCC('${id}')">Get new token</button>` : need.length ? `<button onclick="ccStepUp('${id}','${esc(q)}')">Request a token with ${esc(q)}</button>` : `<button onclick="edit('${id}')">Edit scopes…</button>`)
+    : c.status === 401
     ? `${s.refresh ? `<button onclick="doRefresh('${id}')">Refresh token</button>` : ''}<button class="${s.refresh ? 'ghost' : ''}" onclick="reauth('${id}')">Re-authorize</button>`
     : need.length ? `<button onclick="stepUp('${id}','${esc(q)}')">Re-authorize with ${esc(q)}</button>` : `<button onclick="reauth('${id}')">Choose scopes…</button>`;
-  return `<div class="warn"><b>${title}</b> on <span class="mono">${esc(c.where)}</span> <span class="mut">(${rel(c.at)})</span>${c.desc ? `<div>${esc(c.desc)}</div>` : ''}${c.status === 403 ? (need.length ? `<div>The server asks for <b class="mono">${esc(q)}</b>.</div>` : '<div>The server did not say which scope it needs, or the browser could not read <code>WWW-Authenticate</code> (the server must send <code>Access-Control-Expose-Headers: WWW-Authenticate</code>).</div>') : ''}<div class="row g" style="margin-top:8px">${acts}<button class="ghost" onclick="dismissChallenge('${id}',this)">Dismiss</button></div></div>`;
+  return `<div class="warn"><b>${title}</b> on <span class="mono">${esc(c.where)}</span> <span class="mut">(${rel(c.at)})</span>${c.desc ? `<div>${esc(c.desc)}</div>` : ''}${c.status === 403 ? (need.length ? `<div>The server asks for <b class="mono">${esc(q)}</b>.</div>` : '<div>The server did not say which scope it needs, or the browser could not read <code>WWW-Authenticate</code> (the server must send <code>Access-Control-Expose-Headers: WWW-Authenticate</code>).</div>') : ''}${sys && c.status === 403 ? '<div class="mut">A system agent only holds what its admin granted, so asking for a scope does not guarantee it.</div>' : ''}<div class="row g" style="margin-top:8px">${acts}<button class="ghost" onclick="dismissChallenge('${id}',this)">Dismiss</button></div></div>`;
 }
 
 /* Scope picker (dialog). Resolves to a space-separated string, or null if cancelled. */
@@ -350,14 +379,238 @@ async function stepUp(id, needed) {
   await authorizeWith(s, [...new Set([...granted(s).list, ...splitSc(s.scopes), ...want])].join(' '));
 }
 
+/* ---------- auth strategies ----------
+   The transport and the connect flow never look at s.auth directly; they ask authOf(s).
+   A mode is one entry in AUTH. Every hook is optional:
+     sendsToken            send s.token as a bearer token (default true)
+     prepare(s)            awaited before every request (e.g. renew a token about to expire)
+     onUnauthorized(s, why) after a 401: resolve true to retry the request once with a new token
+     tracksChallenge       record 401/403 challenges on the server (authFailed)
+     rejectedMsg           toast text when connect fails with a 401
+     canAutoConnect(s)     whether Connect all may connect this server without asking anything
+     start(s, id)          what the Connect button does; default is to connect straight away */
+const AUTH = {
+  oauth: {
+    tracksChallenge: true,
+    rejectedMsg: 'token rejected (401). It is kept and marked expired; refresh or re-authorize from the Token inspector.',
+    prepare: s => ensureFresh(s),
+    onUnauthorized: (s, why) => refreshToken(s, why),
+    canAutoConnect: s => !!(s.token && (!isDead(s) || s.refresh)),
+    async start(s, id) {
+      if (s.token && isDead(s) && s.refresh && await refreshToken(s, 'on connect')) { toast('Token refreshed', 'ok'); return connect(id); }
+      if (!s.token || isDead(s)) {
+        view = 'oauth'; render();
+        if (!await runStep(1)) return;
+        const sc = await pickScopes(s);
+        if (sc === null) return toast('Connect cancelled.');
+        s.scopes = sc; save();
+        for (const n of [2, 3]) if (!await runStep(n)) return;
+      } else await connect(id);
+    },
+  },
+  client_credentials: { // system agent: authenticates as itself with a client ID and secret; no user, no redirect, no refresh token
+    tracksChallenge: true,
+    rejectedMsg: s => ccErr[s.id] ? 'credentials rejected: ' + ccMsg(s) : 'token rejected (401). MCPlay asks for a new one on the next call. See Logs.',
+    async prepare(s) { if (hasCred(s) && !ccBad[s.id] && ccNeedsToken(s)) await ccToken(s, !s.token ? 'no token yet' : s.expired ? 'token was rejected earlier' : 'about to expire'); },
+    onUnauthorized: (s, why) => hasCred(s) && !ccBad[s.id] ? ccToken(s, why) : false,
+    canAutoConnect: s => !!(s.clientId && hasCred(s)) && !ccBad[s.id],
+    async start(s, id) {
+      if (!s.clientId || !hasCred(s) || ccBad[id]) {
+        const c = await askCreds(s, ccBad[id] ? 'The server rejected the credentials. Enter them again.' : '');
+        if (!c) return toast('Connect cancelled.');
+        applyCreds(s, c);
+      }
+      if (ccNeedsToken(s) && !await ccToken(s, s.token ? 'on connect' : 'first token')) { render(); return toast(`${s.name}: token request failed: ${ccMsg(s)}`, 'err'); }
+      await connect(id);
+    },
+  },
+  bearer: {},
+  none: { sendsToken: false },
+};
+const authOf = s => AUTH[s.auth] || AUTH.bearer;
+
+/* ---------- client credentials (system agents) ----------
+   The secret never touches S (save() writes all of S to localStorage). It lives in store.secret, keyed by server id.
+   ccBad[id]: the last token request was rejected as a credential problem, so stop retrying and ask again.
+   ccErr[id]: why the last token request failed (kept in memory only). */
+const ccBad = {}, ccErr = {};
+const CC_METHOD = { basic: 'client_secret_basic', post: 'client_secret_post' };
+const ccMethod = s => s.clientAuth === 'post' ? 'post' : 'basic';
+const formEnc = v => new URLSearchParams({ x: v }).toString().slice(2); // application/x-www-form-urlencoded, as RFC 6749 §2.3.1 requires before Base64
+const tokPrev = t => t ? t.slice(0, 8) + '…' + t.slice(-4) + ` (${t.length} chars)` : t;
+const ccNeedsToken = s => { const e = expiry(s); return !s.token || s.expired || (e && e - Date.now() < 30000); };
+const ccMsg = s => { const e = ccErr[s.id]; return !e ? 'no details (see Logs)' : e.error === 'request_failed' ? e.desc : e.error + (e.desc ? ': ' + e.desc : ''); };
+/* ---------- signed key (private_key_jwt; audience rules of RFC 10070) ---------- */
+const ccOver = {}, ccLast = {}; // claim overrides (debugger only) and the last decoded assertion, per server id
+const JWT_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', EC = { name: 'ECDSA', namedCurve: 'P-256' };
+const isJwt = s => s.authMethod === 'jwt';
+const hasCred = s => isJwt(s) ? !!store.key.all[s.id] : !!getSecret(s.id);
+const authName = s => isJwt(s) ? 'private_key_jwt' : CC_METHOD[ccMethod(s)];
+const enc64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64j = o => enc64u(new TextEncoder().encode(JSON.stringify(o)));
+function idb(mode, fn) {
+  return new Promise((res, rej) => {
+    const o = indexedDB.open('mcplay_keys', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('k');
+    o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const db = o.result, t = db.transaction('k', mode), r = fn(t.objectStore('k')); t.oncomplete = () => { db.close(); res(r.result); }; t.onerror = t.onabort = () => { db.close(); rej(t.error); }; };
+  });
+}
+/* Generates a key pair, or imports a private JWK. Either way the stored private key cannot be exported. */
+async function makeKey(id, text) {
+  let privateKey, pub;
+  if (text) {
+    let j; try { j = JSON.parse(text); } catch { throw new Error('Not valid JSON.'); } // the parser message would quote key material
+    if (j?.kty !== 'EC' || j.crv !== 'P-256' || !j.d) throw new Error('Expected a private EC P-256 JWK (kty, crv, x, y, d).');
+    privateKey = await crypto.subtle.importKey('jwk', { kty: j.kty, crv: j.crv, x: j.x, y: j.y, d: j.d }, EC, false, ['sign']); pub = j;
+  } else {
+    const pair = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']);
+    privateKey = pair.privateKey; pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  }
+  const { crv, kty, x, y } = pub, kid = pub.kid || await sha(JSON.stringify({ crv, kty, x, y })); // RFC 7638 thumbprint
+  await store.key.put(id, { privateKey, kid, jwk: { kty, crv, x, y, kid, alg: 'ES256', use: 'sig' } });
+}
+/* A fresh assertion for every token request. */
+async function assertion(s, over) {
+  const k = store.key.all[s.id], now = Math.floor(Date.now() / 1000);
+  const header = { typ: 'client-authentication+jwt', alg: 'ES256', kid: k.kid };
+    const claims = { iss: s.clientId, sub: s.clientId, aud: s.meta.issuer, iat: now, exp: now + 60, jti: crypto.randomUUID(), ...over };
+    Object.keys(claims).forEach(c => claims[c] === null && delete claims[c]);
+    const input = b64j(header) + '.' + b64j(claims);
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k.privateKey, new TextEncoder().encode(input));
+    ccLast[s.id] = { header, claims };
+  return input + '.' + enc64u(sig);
+}
+function setOver(v) {
+  try { ccOver[srv().id] = v.trim() ? JSON.parse(v) : null; } catch { toast('Claim overrides must be a JSON object. Not applied.', 'err'); }
+}
+function askKey(s, note, ok) {
+  const d = $('#dlg'); let cid = s.clientId || '';
+  return new Promise(res => {
+    let done = false;
+    const fin = v => { if (done) return; done = true; d.onclose = null; if (d.open) d.close(); d.innerHTML = ''; res(v); };
+    const draw = (err = '') => {
+      const k = store.key.all[s.id];
+      d.innerHTML = `<h3>System agent signing key</h3><p class="mut" style="margin:0 0 12px"><b>${esc(s.name)}</b> signs a short-lived assertion with a private key kept in this browser. Register the public key with the server before you connect.</p>${note ? `<div class="warn">${esc(note)}</div>` : ''}${err ? `<div class="warn">${esc(err)}</div>` : ''}
+      <label>Client ID<input id="ccid" class="mono" value="${esc(cid)}" autocomplete="off" spellcheck="false"></label>
+      ${k ? `<label>Public key (JWK), kid ${esc(k.kid)}<textarea class="mono" rows="7" readonly>${esc(JSON.stringify(k.jwk, null, 2))}</textarea></label>` : '<p class="mut">No key yet.</p>'}
+      <div class="row g">${k ? '<button type="button" class="ghost" id="kcopy">Copy public key</button>' : ''}<button type="button" class="ghost" id="kgen">${k ? 'Replace key' : 'Generate key'}</button></div>
+      <details><summary class="mut">Import private key (JWK)</summary><textarea id="kimp" class="mono" rows="5" spellcheck="false"></textarea><button type="button" class="ghost" id="kadd">Import key</button></details>
+      <div class="row g"><button type="button" id="ccok" ${k ? '' : 'disabled'}>${esc(ok)}</button><button type="button" class="ghost" id="ccno">Cancel</button></div>`;
+      $('#ccid').oninput = e => { cid = e.target.value; };
+      const make = async text => {
+        if (k && !confirm('Replace the key? The registered public key will stop working.')) return;
+        try { await makeKey(s.id, text); delete ccBad[s.id]; draw(); } catch (e) { draw(e.message); }
+      };
+      $('#kgen').onclick = () => make(); $('#kadd').onclick = () => make($('#kimp').value);
+      if (k) $('#kcopy').onclick = () => navigator.clipboard.writeText(JSON.stringify(k.jwk, null, 2)).then(() => { $('#kcopy').textContent = 'Copied'; });
+      $('#ccok').onclick = () => cid.trim() ? fin({ clientId: cid.trim() }) : draw('Enter a client ID.');
+      $('#ccno').onclick = () => fin(null);
+    };
+    d.onclose = () => fin(null); d.onkeydown = null; draw(); d.showModal();
+  });
+}
+/* Single-flight per server (shares the `refreshing` map), so parallel calls do not each ask for a token.
+   Resolves true when a token was stored, false otherwise (ccErr says why). */
+function ccToken(s, why) {
+  if (refreshing[s.id]) return refreshing[s.id];
+  const p = (async () => {
+    try {
+      const jwt = isJwt(s), secret = jwt ? '' : getSecret(s.id), over = why === 'OAuth debugger' ? ccOver[s.id] : null;
+      delete ccLast[s.id];
+      if (!s.clientId) throw new Error('no client ID set for this server');
+      if (!hasCred(s)) throw new Error(jwt ? 'no signing key for this server' : 'no secret held for this tab');
+      if (!s.meta?.token_endpoint) await discover(s);
+      const m = ccMethod(s), scope = s.scopes || '';
+      const f = new URLSearchParams({ grant_type: 'client_credentials', ...(s.resource ? { resource: s.resource } : {}), ...(scope ? { scope } : {}) });
+      const h = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, shownB = Object.fromEntries(f), shownH = { ...h };
+      if (jwt) {
+        if (!s.meta.issuer) throw new Error('the authorization server metadata has no issuer, which the assertion audience needs');
+        const a = await assertion(s, over);
+        f.set('client_assertion_type', JWT_TYPE); f.set('client_assertion', a);
+        Object.assign(shownB, { client_assertion_type: JWT_TYPE, client_assertion: tokPrev(a) });
+      } else if (m === 'post') { f.set('client_id', s.clientId); f.set('client_secret', secret); Object.assign(shownB, { client_id: s.clientId, client_secret: `•••••• (${secret.length} chars)` }); }
+      else { h.Authorization = 'Basic ' + btoa(formEnc(s.clientId) + ':' + formEnc(secret)); shownH.Authorization = `Basic •••••• (${s.clientId}:secret, hidden)`; }
+      log('out', `${s.name} · POST token (client_credentials: ${why})`, { endpoint: s.meta.token_endpoint, client_authentication: authName(s), headers: shownH, body: shownB, ...(jwt ? { assertion_decoded: ccLast[s.id] } : {}) });
+      const r = await fetch(s.meta.token_endpoint, { method: 'POST', headers: h, body: f });
+      const d = await r.json().catch(() => ({}));
+      log(r.ok ? 'in' : 'err', `${s.name} · client_credentials HTTP ${r.status}`, d.access_token ? { ...d, access_token: tokPrev(d.access_token) } : d);
+      if (!r.ok || !d.access_token) {
+        ccErr[s.id] = { error: d.error || 'http_' + r.status, desc: d.error_description || '', status: r.status };
+        if (!over && (d.error === 'invalid_client' || r.status === 401)) ccBad[s.id] = true;
+        save(); refreshUI(); return false;
+      }
+      s.requested = scope; storeTokens(s, d, 'client_credentials'); s.grant.method = authName(s);
+      delete ccBad[s.id]; delete ccErr[s.id]; save(); refreshUI(); return true;
+    } catch (e) {
+      ccErr[s.id] = { error: 'request_failed', desc: e.message };
+      log('err', s.name + ' · client_credentials failed', e.message + (e instanceof TypeError ? ' (network or CORS: the token endpoint must allow this origin and the Authorization header)' : ''));
+      return false;
+    }
+  })();
+  refreshing[s.id] = p; p.finally(() => delete refreshing[s.id]);
+  return p;
+}
+/* Credentials dialog. Resolves { clientId, secret }, or null if cancelled. */
+function askCreds(s, note = '', ok = 'Connect') {
+  if (isJwt(s)) return askKey(s, note, ok);
+  const d = $('#dlg');
+  d.innerHTML = `<h3>System agent credentials</h3><p class="mut" style="margin:0 0 12px"><b>${esc(s.name)}</b> authenticates as itself with a client ID and secret. The secret is kept in this tab only (sessionStorage) and is never saved with the server. Real agents keep it in a vault.</p>${note ? `<div class="warn">${esc(note)}</div>` : ''}<div class="warn" id="ccerr" hidden>Enter both a client ID and a secret.</div>
+  <label>Client ID<input id="ccid" class="mono" value="${esc(s.clientId || '')}" autocomplete="off" spellcheck="false"></label>
+  <label>Client secret<input id="ccsec" class="mono" type="password" autocomplete="new-password" spellcheck="false"></label>
+  <div class="chk"><label><input type="checkbox" id="ccshow">Show secret</label></div>
+  <div class="row g"><button id="ccok">${esc(ok)}</button><button type="button" class="ghost" id="ccno">Cancel</button></div>`;
+  return new Promise(res => {
+    let done = false;
+    const fin = v => { if (done) return; done = true; d.onclose = null; if (d.open) d.close(); res(v); };
+    d.onclose = () => fin(null);
+    const go = () => { const clientId = $('#ccid').value.trim(), secret = $('#ccsec').value; if (!clientId || !secret) { $('#ccerr').hidden = false; return; } fin({ clientId, secret }); };
+    $('#ccok').onclick = go; $('#ccno').onclick = () => fin(null);
+    $('#ccshow').onchange = e => { $('#ccsec').type = e.target.checked ? 'text' : 'password'; };
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input[type=text],input[type=password],#ccid')) { e.preventDefault(); go(); } };
+    d.showModal(); ($('#ccid').value ? $('#ccsec') : $('#ccid')).focus();
+  });
+}
+/* A different client ID is a different principal: its old token goes with the old secret. */
+function applyCreds(s, c) {
+  if (c.clientId !== s.clientId) Object.assign(s, TOK0, { code: '' });
+  s.clientId = c.clientId; if (c.secret) setSecret(s.id, c.secret); delete ccBad[s.id]; delete ccErr[s.id]; save();
+}
+async function changeSecret(id) {
+  const s = S.servers.find(x => x.id === id), c = await askCreds(s, '', 'Save'); if (!c) return;
+  applyCreds(s, c); render(); toast(isJwt(s) ? 'Saved' : 'Secret saved for this tab (not stored with the server).', 'ok');
+}
+function forgetIt(id) {
+  if (isJwt(S.servers.find(x => x.id === id))) { if (!confirm('Delete the signing key? The registered public key will stop working.')) return; store.key.del(id); delete ccBad[id]; render(); return toast('Key deleted.'); }
+  forgetSecret(id); delete ccBad[id]; render(); toast('Secret forgotten. Connect will ask for it again.'); }
+function setClientId(v) {
+  const s = srv(); v = v.trim(); if (v === s.clientId) return;
+  s.clientId = v;
+  if (s.auth === 'client_credentials') { forgetSecret(s.id); delete ccBad[s.id]; Object.assign(s, TOK0); }
+  save(); render();
+}
+async function doCC(id) {
+  const s = S.servers.find(x => x.id === id);
+  if (!hasCred(s)) return toast(isJwt(s) ? 'No signing key. Use Connect, or ⋯ Signing key.' : 'No secret held for this tab. Use Connect, or ⋯ Change secret.', 'err');
+  delete ccBad[id];
+  const ok = await ccToken(s, 'manual');
+  toast(ok ? 'New token issued' : 'Token request failed: ' + ccMsg(s), ok ? 'ok' : 'err'); refreshUI();
+}
+/* 403 insufficient_scope for a system agent: ask for the extra scope in a new token. The CRM may still refuse, since an admin decides what an agent may hold. */
+async function ccStepUp(id, needed) {
+  const s = S.servers.find(x => x.id === id);
+  s.scopes = [...new Set([...splitSc(s.scopes), ...splitSc(needed)])].join(' '); save();
+  await doCC(id);
+}
+
 /* ---------- MCP transport (JSON-RPC over streamable HTTP) ---------- */
 // Newest first. initialize offers PROTO[0]; whatever the server answers is used if it is in this list.
 const PROTO = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const maskTok = v => /^Bearer .{24,}/.test(v) ? v.slice(0, 16) + '…' + v.slice(-4) + ` (${v.length - 7} chars)` : v;
+const maskTok = v => /^Basic /i.test(v) ? 'Basic ••••••' : /^Bearer .{24,}/.test(v) ? v.slice(0, 16) + '…' + v.slice(-4) + ` (${v.length - 7} chars)` : v;
 const showH = h => Object.fromEntries(Object.entries(h).map(([k, v]) => [k, k === 'Authorization' ? maskTok(v) : v]));
 function hdrs(s, L, first) {
   const h = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-  if (s.token && s.auth !== 'none') h.Authorization = 'Bearer ' + s.token;
+  if (s.token && authOf(s).sendsToken !== false) h.Authorization = 'Bearer ' + s.token;
   if (L.sess) h['Mcp-Session-Id'] = L.sess;
   if (L.ver && !first) h['MCP-Protocol-Version'] = L.ver; // negotiated in initialize, sent on every later request
   return h;
@@ -385,7 +638,7 @@ async function readSSE(r, want, onMsg) {
 }
 async function rpc(method, params, notify, id = S.active, retried) {
   const s = S.servers.find(x => x.id === id), L = live[id] || (live[id] = { id, sess: null });
-  if (s.auth === 'oauth') await ensureFresh(s);
+  await authOf(s).prepare?.(s);
   const h = hdrs(s, L, method === 'initialize');
   const body = { jsonrpc: '2.0', method, ...(notify ? {} : { id: rpcId++ }), ...(params ? { params } : {}) };
   log('out', s.name + ' · ' + method, { request: 'POST ' + s.url, headers: showH(h), body });
@@ -396,9 +649,9 @@ async function rpc(method, params, notify, id = S.active, retried) {
   if (!r.ok) {
     const txt = await r.text(), www = r.headers.get('WWW-Authenticate');
     log('err', `${s.name} · ${method} HTTP ${r.status}`, www ? { 'WWW-Authenticate': www, body: txt } : txt);
-    if (r.status === 401 && s.auth === 'oauth' && !retried && s.refresh && await refreshToken(s, 'after 401')) return rpc(method, params, notify, id, true);
+    if (r.status === 401 && !retried && await authOf(s).onUnauthorized?.(s, 'after 401')) return rpc(method, params, notify, id, true);
     const e = new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`); e.status = r.status; e.www = www;
-    if (s.auth === 'oauth' && (r.status === 401 || r.status === 403)) authFailed(s, r.status, www, txt, method, params, e);
+    if (authOf(s).tracksChallenge && (r.status === 401 || r.status === 403)) authFailed(s, r.status, www, txt, method, params, e);
     throw e;
   }
   let msg;
@@ -439,28 +692,21 @@ async function connect(id = S.active, quiet) {
     return true;
   } catch (e) {
     endSession(id); delete live[id];
-    if (e.status === 401 && s.auth === 'oauth') toast(s.name + ': token rejected (401). It is kept and marked expired; refresh or re-authorize from the Token inspector.', 'err');
+    const rm = authOf(s).rejectedMsg;
+    if (e.status === 401 && rm) toast(s.name + ': ' + (typeof rm === 'function' ? rm(s) : rm), 'err');
     else toast(s.name + ': connection failed: ' + e.message, 'err');
     render();
     return false;
   }
 }
-async function connectAll() { for (const s of S.servers) if (!live[s.id]?.info && (s.auth !== 'oauth' || (s.token && (!isDead(s) || s.refresh)))) await connect(s.id, true); }
+async function connectAll() { for (const s of S.servers) if (!live[s.id]?.info && (authOf(s).canAutoConnect?.(s) ?? true)) await connect(s.id, true); }
 function dup(id) { const s = S.servers.find(x => x.id === id), c = { ...s, ...TOK0, id: 's' + Date.now().toString(36), name: s.name + ' (identity)', clientId: '', token: '', code: '' }; S.servers.push(c); save(); edit(c.id); }
 async function start(id) {
   S.active = id; save();
-  const s = srv();
-  if (s.auth === 'oauth' && s.token && isDead(s) && s.refresh && await refreshToken(s, 'on connect')) { toast('Token refreshed', 'ok'); return connect(id); }
-  if (s.auth === 'oauth' && (!s.token || isDead(s))) {
-    view = 'oauth'; render();
-    if (!await runStep(1)) return;
-    const sc = await pickScopes(s);
-    if (sc === null) return toast('Connect cancelled.');
-    s.scopes = sc; save();
-    for (const n of [2, 3]) if (!await runStep(n)) return;
-  } else await connect(id);
+  const s = srv(), a = authOf(s);
+  return a.start ? a.start(s, id) : connect(id);
 }
-function clearToken(s) { Object.assign(s, TOK0, { code: '' }); steps = {}; localStorage.removeItem('mcplay_pending'); save(); }
+function clearToken(s) { Object.assign(s, TOK0, { code: '' }); steps = {}; store.pending.clear(); save(); }
 function disc(id = S.active, reset) {
   const s = S.servers.find(x => x.id === id);
   endSession(id); delete live[id]; tool = null; cmpRes = null;
@@ -513,15 +759,56 @@ async function discover(s) {
   let as = null, asUrl = null;
   for (const c of mc) { as = await getJSON(c, 'GET authorization-server metadata'); if (as) { asUrl = c; break; } }
   if (!as) as = { authorization_endpoint: base + '/authorize', token_endpoint: base + '/token', registration_endpoint: base + '/register', note: 'No metadata document found, using default paths.' };
-  if (as.code_challenge_methods_supported && !as.code_challenge_methods_supported.includes('S256')) warn.push('Server does not list S256 in code_challenge_methods_supported; the MCP spec requires PKCE.');
+  if (s.auth === 'client_credentials') { // missing fields are only warnings: many servers omit them
+    const am = authName(s);
+    if (isJwt(s)) { // the issuer becomes the assertion audience, so it must be the one we asked for (RFC 8414 §3.3)
+      if (as.issuer !== issuer) throw new Error(`metadata issuer ${as.issuer || '(missing)'} does not match ${issuer}`);
+      const algs = as.token_endpoint_auth_signing_alg_values_supported;
+      if (algs && !algs.includes('ES256')) warn.push('The server does not list ES256 for signed assertions.');
+    }
+    if (as.grant_types_supported && !as.grant_types_supported.includes('client_credentials')) warn.push('grant_types_supported does not list client_credentials (it lists ' + as.grant_types_supported.join(', ') + '); the token request may be refused.');
+    if (as.token_endpoint_auth_methods_supported && !as.token_endpoint_auth_methods_supported.includes(am)) warn.push(`token_endpoint_auth_methods_supported does not list ${am} (it lists ${as.token_endpoint_auth_methods_supported.join(', ')}).`);
+  } else if (as.code_challenge_methods_supported && !as.code_challenge_methods_supported.includes('S256')) warn.push('Server does not list S256 in code_challenge_methods_supported; the MCP spec requires PKCE.');
   s.resource = canon(s.url);
   if (prm?.resource && canon(prm.resource) !== s.resource) warn.push(`Metadata names resource ${prm.resource}; sending ${s.resource} (the URL this client connects to).`);
   s.meta = as; s.prmScopes = Array.isArray(prm?.scopes_supported) ? prm.scopes_supported : [];
   return { probe, protected_resource: prm ? { url: prmUrl, ...prm } : 'not found; assuming the authorization server is ' + o, authorization_server: { issuer, metadata_url: asUrl, ...as }, resource_sent_as_RFC8707: s.resource, ...(warn.length ? { warnings: warn } : {}) };
 }
+const CC_STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414; checks grant and auth method'], ['Credentials', 'Client ID and the secret or signing key'], ['Request token', 'POST /token with secret or signed assertion, resource, scope'], ['Connect', 'initialize, then list tools']];
 const STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414'], ['Register client', 'Dynamic registration (reuses a saved client)'], ['Authorize', 'Redirect with PKCE (S256), state, resource'], ['Exchange code', 'POST /token with code_verifier, resource'], ['Connect', 'initialize, then list tools'], ['Refresh', 'grant_type=refresh_token (optional)']];
+/* System agent flow: no registration, no redirect. Steps are CC_STEPS. */
+async function runCC(n, s) {
+  steps[n] = { st: 'run' }; if (view === 'oauth') vOAuth();
+  try {
+    let d;
+    if (n === 1) d = await discover(s);
+    else if (n === 2) {
+      if (!s.clientId || !hasCred(s) || ccBad[s.id]) {
+        const c = await askCreds(s, ccBad[s.id] ? 'The server rejected the credentials. Enter them again.' : '', 'Save');
+        if (!c) throw new Error('Cancelled: no credentials entered.');
+        applyCreds(s, c);
+      }
+      d = { client_id: s.clientId, ...(isJwt(s) ? { public_jwk: store.key.all[s.id].jwk, private_key: 'non-extractable, in IndexedDB' } : { client_secret: `held in sessionStorage for this tab (${getSecret(s.id).length} characters), never saved with the server` }), client_authentication: authName(s), scopes_to_request: s.scopes || '(none)' };
+    } else if (n === 3) {
+      if (!await ccToken(s, 'OAuth debugger')) throw new Error(ccMsg(s));
+      const g = s.grant || {};
+      d = { token_endpoint: s.meta?.token_endpoint, ...(isJwt(s) ? { assertion_sent: ccLast[s.id] } : {}), resource_sent_as_RFC8707: s.resource, access_token: tokPrev(s.token), token_type: g.token_type, expires_in: g.expires_in ?? '(not returned)', scope: g.scope ?? '(not returned)', refresh_token: '(none: a system agent authenticates again when the token expires)' };
+    } else {
+      if (!s.token) throw new Error('No access token yet (step 3).');
+      if (!await connect(s.id)) throw new Error('See logs for details.');
+      d = { server: live[s.id].info, protocolVersion: live[s.id].ver, capabilities: live[s.id].caps };
+    }
+    steps[n] = { st: 'ok', d }; save(); if (view === 'oauth') vOAuth();
+    return true;
+  } catch (e) {
+    steps[n] = { st: 'err', d: { error: e.message } };
+    toast(`Step ${n} failed: ${e.message}`, 'err'); if (view === 'oauth') vOAuth();
+    return false;
+  }
+}
 async function runStep(n) {
-  const s = srv(); steps[n] = { st: 'run' }; if (view === 'oauth') vOAuth();
+  const s = srv(); if (s.auth === 'client_credentials') return runCC(n, s);
+  steps[n] = { st: 'run' }; if (view === 'oauth') vOAuth();
   try {
     let d;
     if (n > 1 && n < 5 && !s.meta) await runStep(1);
@@ -548,10 +835,10 @@ async function runStep(n) {
       const p = { response_type: 'code', client_id: s.clientId, redirect_uri: redirect(), scope: s.scopes || s.hintScope, resource: s.resource, state: st, code_challenge: await sha(v), code_challenge_method: 'S256' };
       Object.entries(p).forEach(([k, x]) => x && u.searchParams.set(k, x));
       s.requested = p.scope || '';
-      localStorage.setItem('mcplay_pending', JSON.stringify({ id: s.id, v, st }));
+      store.pending.set({ id: s.id, v, st });
       save(); location.href = u; return true;
     } else if (n === 4) {
-      const p = JSON.parse(localStorage.getItem('mcplay_pending') || '{}');
+      const p = store.pending.get() || {};
       if (!s.code) throw new Error('No authorization code yet (step 3).');
       const f = new URLSearchParams({ grant_type: 'authorization_code', client_id: s.clientId, code: s.code, redirect_uri: redirect(), code_verifier: p.v || '', ...(s.resource ? { resource: s.resource } : {}) });
       log('out', 'POST token', Object.fromEntries(f));
@@ -576,28 +863,34 @@ async function runStep(n) {
     return false;
   }
 }
-function resetAuth() { const s = srv(); endSession(s.id); Object.assign(s, TOK0, { clientId: '', regKey: '', code: '', meta: null, resource: '', hintScope: '', prmScopes: undefined }); steps = {}; delete live[s.id]; localStorage.removeItem('mcplay_pending'); save(); render(); toast('OAuth state cleared'); }
+function resetAuth() { const s = srv(), cc = s.auth === 'client_credentials'; endSession(s.id); Object.assign(s, TOK0, { ...(cc ? {} : { clientId: '' }), regKey: '', code: '', meta: null, resource: '', hintScope: '', prmScopes: undefined }); steps = {}; delete live[s.id]; delete ccBad[s.id]; delete ccErr[s.id]; store.pending.clear(); save(); render(); toast(cc ? 'Token and discovery state cleared (client ID and secret kept)' : 'OAuth state cleared'); }
 
 /* ---------- views ---------- */
 const mi = (label, fn, cls = '', tip = '') => `<button type="button" class="${cls}" onclick="${fn}"${tip ? ` title="${esc(tip)}"` : ''}>${label}</button>`;
 function srvCard(s) {
-  const L = live[s.id], on = !!L?.info, oauth = s.auth === 'oauth', sc = splitSc(s.scopes), id = s.id;
+  const L = live[s.id], on = !!L?.info, oauth = s.auth === 'oauth', cc = s.auth === 'client_credentials', sc = splitSc(s.scopes), id = s.id;
   const counts = on ? ['tools', 'resources', 'prompts'].filter(k => L[k]?.length).map(k => `${L[k].length} ${L[k].length === 1 ? k.slice(0, -1) : k}`) : [];
   const rows = [];
   if (oauth) {
     rows.push(['Scopes', `<div class="row g">${chips(sc)}</div>`]);
     if (s.clientName) rows.push(['Client', `<span class="mono">${esc(s.clientName)}</span>`]);
     rows.push(['Token', `<div class="row g">${stateTag(s)}${s.refresh ? '<span class="chip">refresh token</span>' : ''}</div>`]);
+  } else if (cc) {
+    rows.push(['Scopes', `<div class="row g">${chips(sc)}</div>`]);
+    rows.push(['Client', `<span class="mono">${esc(s.clientId || '(not set)')}</span>`]);
+    rows.push([isJwt(s) ? 'Key' : 'Secret', `<div class="row g"><span class="chip ${hasCred(s) ? 'ok' : ''}">${isJwt(s) ? (hasCred(s) ? 'signing key stored' : 'no signing key') : hasCred(s) ? 'held for this tab' : 'not entered'}</span></div>`]);
+    rows.push(['Token', `<div class="row g">${stateTag(s)}<span class="chip">no refresh token</span></div>`]);
   } else if (s.auth === 'bearer') rows.push(['Token', `<div class="row g"><span class="chip ${s.token ? 'ok' : ''}">${s.token ? 'bearer token set' : 'no token'}</span></div>`]);
   else rows.push(['Auth', '<span class="mut">No Authorization header is sent</span>']);
   const menu = [mi('Edit', `edit('${id}')`), mi('Add identity', `dup('${id}')`, '', 'Copy this server as a second connection with its own scopes and token')];
-  if (oauth && (on || s.token)) menu.push(mi(on ? 'Disconnect &amp; reset token' : 'Reset token', `resetToken('${id}')`));
+  if (cc) menu.push(mi(isJwt(s) ? 'Signing key…' : 'Change secret…', `changeSecret('${id}')`, '', 'Change the client ID or credential'), ...(hasCred(s) ? [mi(isJwt(s) ? 'Delete key' : 'Forget secret', `forgetIt('${id}')`, '', 'Remove the credential. The token stays until it expires.')] : []));
+  if ((oauth || cc) && (on || s.token)) menu.push(mi(on ? 'Disconnect &amp; reset token' : 'Reset token', `resetToken('${id}')`));
   menu.push('<hr>', mi('Delete', `del('${id}')`, 'danger'));
   return `<div class="card srv ${on ? 'on' : ''}"><div class="srv-b">
     <div class="srv-t"><i class="dot ${on ? 'ok' : ''}"></i><div><b title="${esc(s.name)}">${esc(s.name)}</b><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : 'Not connected'}</small></div><span class="tag">${esc(s.auth)}</span></div>
     <div class="url">${esc(s.url)}</div>
     <div class="kvg">${rows.map(([k, v]) => `<span class="mut">${k}</span><div>${v}</div>`).join('')}</div></div>
-    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" onclick="${on ? `disc('${id}')` : `start('${id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${oauth && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
+    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" onclick="${on ? `disc('${id}')` : `start('${id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${(oauth || cc) && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
     <details class="menu"><summary aria-label="More actions for ${esc(s.name)}" title="More actions">&#8943;</summary><div class="pop">${menu.join('')}</div></details></div></div>`;
 }
 function vServers() {
@@ -609,16 +902,26 @@ function edit(id) {
   $('#dlg').innerHTML = `<form method="dialog" id="f"><h3>${id ? 'Edit' : 'Add'} server</h3>
   <label>Name<input name="name" value="${esc(s.name)}" required></label>
   <label>MCP endpoint URL<input name="url" class="mono" type="url" value="${esc(s.url)}" required></label>
-  <label>Authentication<select name="auth">${['oauth', 'bearer', 'none'].map(a => `<option ${a === s.auth ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
-  <label>OAuth scopes<input name="scopes" class="mono" value="${esc(s.scopes || '')}"></label>
+  <label>Authentication<select name="auth" onchange="$('#ccf').hidden = this.value !== 'client_credentials'">${Object.keys(AUTH).map(a => `<option ${a === s.auth ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+  <div id="ccf" ${s.auth === 'client_credentials' ? '' : 'hidden'}>
+    <label>Client ID (system agent)<input name="clientId" class="mono" placeholder="pipeline-bot" autocomplete="off" value="${esc(s.clientId || '')}"></label>
+    <label>Credential<select name="authMethod" onchange="$('#cab').hidden = this.value === 'jwt'"><option value="secret">Client secret</option><option value="jwt" ${isJwt(s) ? 'selected' : ''}>Signed key (private_key_jwt)</option></select></label>
+    <div id="cab" ${isJwt(s) ? 'hidden' : ''}><label>Client authentication<select name="clientAuth"><option value="basic" ${s.clientAuth === 'post' ? '' : 'selected'}>client_secret_basic (Authorization: Basic)</option><option value="post" ${s.clientAuth === 'post' ? 'selected' : ''}>client_secret_post (secret in the body)</option></select></label></div>
+    <p class="mut" style="margin:0 0 10px">The secret or key is not stored with the server. MCPlay asks for it when you connect.</p>
+  </div>
+  <label>Scopes<input name="scopes" class="mono" value="${esc(s.scopes || '')}"></label>
   <label>Client name (sent at registration, e.g. “Agent”)<input name="clientName" class="mono" placeholder="MCPlay" value="${esc(s.clientName || '')}"></label>
   <label>Bearer token (used for bearer auth)<input name="token" class="mono" value="${esc(s.token || '')}"></label>
   <div class="row g"><button>Save server</button><button type="button" class="ghost" onclick="$('#dlg').close()">Cancel</button></div></form>`;
   $('#dlg').showModal();
   $('#f').onsubmit = e => {
-    const f = Object.fromEntries(new FormData(e.target));
+    const f = Object.fromEntries(new FormData(e.target)), cc = f.auth === 'client_credentials';
+    if (cc) f.clientId = (f.clientId || '').trim(); else { delete f.clientId; delete f.clientAuth; delete f.authMethod; }
     if (id) {
-      if (f.url !== s.url) { Object.assign(s, TOK0, { clientId: '', regKey: '', meta: null, resource: '', hintScope: '' }); if (f.auth !== 'bearer') f.token = ''; }
+      // a new URL or auth mode is a new connection; a new client ID is a new principal. Either way the old secret and token go.
+      if (f.url !== s.url || f.auth !== s.auth) { Object.assign(s, TOK0, { clientId: '', regKey: '', meta: null, resource: '', hintScope: '' }); forgetSecret(id); store.key.del(id); delete ccBad[id]; if (f.auth !== 'bearer') f.token = ''; }
+      else if (cc && f.authMethod !== s.authMethod) { Object.assign(s, TOK0, { meta: null }); delete ccBad[id]; f.token = ''; }
+      else if (cc && f.clientId !== s.clientId) { Object.assign(s, TOK0); forgetSecret(id); delete ccBad[id]; f.token = ''; }
       if (f.token !== s.token) Object.assign(s, { refresh: '', exp: 0, grant: null, expired: false, challenge: null });
       Object.assign(s, f);
     }
@@ -626,7 +929,7 @@ function edit(id) {
     save(); render();
   };
 }
-function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); endSession(id); delete live[id]; S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
+function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); endSession(id); delete live[id]; forgetSecret(id); store.key.del(id); delete ccBad[id]; delete ccErr[id]; S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
 
 function vTools() {
   if (!cur()) return empty('tools');
@@ -705,15 +1008,17 @@ function pickL(kind, i, el) {
 }
 
 function vOAuth() {
-  const s = srv();
+  const s = srv(), cc = s?.auth === 'client_credentials';
   if (!s) return $('#view').innerHTML = `<div class="empty"><h2>No servers</h2><p>Add a server to use the OAuth debugger.</p><button onclick="go('servers')">Open servers</button></div>`;
   $('#view').innerHTML = `<div class="hd"><h2>OAuth debugger</h2><div class="row g"><button onclick="start('${s.id}')">Run full flow</button><button class="ghost" onclick="resetAuth()">Reset</button></div></div>
   <div class="card"><label>Server<select onchange="S.active=this.value;save();steps={};render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-  <label>Redirect URI<input class="mono" value="${esc(redirect())}" onchange="S.redirect=this.value.trim();save()"></label>
-  <label>Client ID<input class="mono" value="${esc(s.clientId || '')}" onchange="srv().clientId=this.value.trim();save()"></label>
-  <label>Scopes (space-separated, sent in step 3)<input class="mono" value="${esc(s.scopes || '')}" onchange="srv().scopes=this.value.trim();save()"></label>
-  <label>Authorization code (captured automatically, or paste one)<input class="mono" value="${esc(s.code || '')}" onchange="srv().code=this.value.trim();save()"></label></div>
-  <div class="steps">${STEPS.map(([t, d], i) => { const n = i + 1, x = steps[n] || {};
+  ${cc ? '' : `<label>Redirect URI<input class="mono" value="${esc(redirect())}" onchange="S.redirect=this.value.trim();save()"></label>`}
+  <label>Client ID<input class="mono" value="${esc(s.clientId || '')}" onchange="setClientId(this.value)"></label>
+  ${cc && isJwt(s) ? `<div class="row g"><button type="button" class="ghost" onclick="changeSecret('${s.id}')">Signing key</button><span class="mut">${store.key.all[s.id] ? 'kid ' + esc(store.key.all[s.id].kid) : 'no key yet'}</span></div><label>Assertion claim overrides (JSON, debugger only; null removes a claim)<input class="mono" placeholder='{"aud":"https://wrong.example"}' value="${esc(ccOver[s.id] ? JSON.stringify(ccOver[s.id]) : '')}" onchange="setOver(this.value)"></label>` : ''}
+  ${cc && !isJwt(s) ? `<label>Client secret (this tab only, never saved with the server)<input class="mono" type="password" autocomplete="new-password" placeholder="${getSecret(s.id) ? '•••••• held for this tab. Type to replace.' : 'not entered'}" onchange="if(this.value){setSecret(srv().id,this.value);delete ccBad[srv().id];toast('Secret saved for this tab','ok');vOAuth()}"></label>` : ''}
+  <label>Scopes (space-separated, sent in ${cc ? 'the token request' : 'step 3'})<input class="mono" value="${esc(s.scopes || '')}" onchange="srv().scopes=this.value.trim();save()"></label>
+  ${cc ? '' : `<label>Authorization code (captured automatically, or paste one)<input class="mono" value="${esc(s.code || '')}" onchange="srv().code=this.value.trim();save()"></label>`}</div>
+  <div class="steps">${(cc ? CC_STEPS : STEPS).map(([t, d], i) => { const n = i + 1, x = steps[n] || {};
     return `<details class="step ${x.st || ''}" ${x.d ? 'open' : ''}><summary><span class="num">${x.st === 'ok' ? '✓' : x.st === 'err' ? '!' : n}</span><b>${t}</b><span class="mut">${d}</span><button class="ghost sm" onclick="event.preventDefault();runStep(${n})">Run</button></summary>${x.d ? `<pre>${jhtml(x.d)}</pre>` : ''}</details>`; }).join('')}</div>`;
 }
 
@@ -723,8 +1028,8 @@ function vToken() {
   const s = srv();
   if (!s) return $('#view').innerHTML = `<div class="empty"><h2>No servers</h2><p>Add a server to inspect its token.</p><button onclick="go('servers')">Open servers</button></div>`;
   const sel = `<select style="width:auto;margin:0" onchange="S.active=this.value;save();render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
-  const head = `<div class="hd"><h2>Token inspector</h2><div class="row g">${sel}${s.refresh ? `<button class="ghost" onclick="doRefresh('${s.id}')">Refresh token</button>` : ''}${s.auth === 'oauth' ? `<button class="ghost" onclick="reauth('${s.id}')">Change scopes…</button>` : ''}${s.token ? `<button class="ghost" onclick="resetToken('${s.id}')">Reset token</button>` : ''}</div></div>`;
-  if (!s.token) return $('#view').innerHTML = head + challengeBar(s.id) + `<div class="empty"><h2>No token</h2><p>${s.auth === 'oauth' ? 'Connect this server to authorize and get one.' : s.auth === 'bearer' ? 'Paste a bearer token in the server settings.' : 'This server uses no authentication.'}</p>${s.auth === 'oauth' ? `<button onclick="start('${s.id}')">Connect</button>` : ''}</div>`;
+  const head = `<div class="hd"><h2>Token inspector</h2><div class="row g">${sel}${s.refresh ? `<button class="ghost" onclick="doRefresh('${s.id}')">Refresh token</button>` : ''}${s.auth === 'oauth' ? `<button class="ghost" onclick="reauth('${s.id}')">Change scopes…</button>` : ''}${s.auth === 'client_credentials' ? `<button class="ghost" onclick="doCC('${s.id}')" ${getSecret(s.id) ? '' : 'disabled'} title="Authenticate again with the secret held for this tab">Get new token</button>` : ''}${s.token ? `<button class="ghost" onclick="resetToken('${s.id}')">Reset token</button>` : ''}</div></div>`;
+  if (!s.token) return $('#view').innerHTML = head + challengeBar(s.id) + `<div class="empty"><h2>No token</h2><p>${s.auth === 'oauth' ? 'Connect this server to authorize and get one.' : s.auth === 'client_credentials' ? 'Connect to authenticate as this system agent and get one.' : s.auth === 'bearer' ? 'Paste a bearer token in the server settings.' : 'This server uses no authentication.'}</p>${s.auth === 'oauth' || s.auth === 'client_credentials' ? `<button onclick="start('${s.id}')">Connect</button>` : ''}</div>`;
   const j = decodeJWT(s.token), P = j?.payload || {}, g = granted(s), e = expiry(s), gr = s.grant || {}, nr = s.grant ? '(not returned)' : '(unknown: no token response stored for this token)';
   const req = splitSc(s.requested), have = new Set(g.list), assumed = g.src.startsWith('assumed');
   const missing = req.filter(x => !have.has(x)), beyond = assumed || !req.length ? [] : g.list.filter(x => !req.includes(x));
@@ -747,7 +1052,9 @@ function vToken() {
   <div class="card"><div class="row g"><span id="tstate">${stateTag(s)}</span><span class="chip">${j ? 'JWT' : 'opaque'}</span><span class="chip ${s.refresh ? 'ok' : ''}">${s.refresh ? 'refresh token held' : 'no refresh token'}</span></div>
     <code class="mono">${esc(maskTok('Bearer ' + s.token))}</code>
     ${gr.at ? `<span class="mut">Received ${esc(new Date(gr.at).toISOString())} via ${esc(gr.via || 'token response')}.</span>` : ''}
-    ${s.grant && !s.refresh && s.auth === 'oauth' ? '<span class="mut">No refresh_token came with this token. Some servers only issue one when the <code>offline_access</code> scope is requested.</span>' : ''}</div>
+    ${s.grant && !s.refresh && s.auth === 'oauth' ? '<span class="mut">No refresh_token came with this token. Some servers only issue one when the <code>offline_access</code> scope is requested.</span>' : ''}
+    ${s.grant && s.auth === 'client_credentials' ? '<span class="mut">A system agent gets no refresh token. When this token is about to expire or is rejected, MCPlay authenticates again with the secret and the Logs show why.</span>' : ''}</div>
+  ${s.auth === 'client_credentials' ? `<div class="card" style="margin-top:12px"><h3>Principal</h3><table class="kv"><tbody>${kv('channel', 'mcp_system <span class="mut">(system agent, no human behind it)</span>')}${kv('client_id', `<span class="mono">${esc(s.clientId || '(not set)')}</span>`)}${kv('authentication', esc(gr.method || authName(s)) + ' <span class="mut">(auth method ' + esc(s.authMethod === 'jwt' ? 'jwt' : 'secret') + ')</span>')}${isJwt(s) ? kv('signing key', store.key.all[s.id] ? 'kid ' + esc(store.key.all[s.id].kid) : '<span class="mut">none</span>') : kv('secret', getSecret(s.id) ? 'held for this tab (sessionStorage)' : '<span class="mut">not held</span>')}</tbody></table><span class="mut">${isJwt(s) ? 'Whoever can sign with this key' : 'Whoever holds the secret'} is this agent. Its authority is what an admin granted it, nothing inherited from a user.</span></div>` : ''}
   <div class="card" style="margin-top:12px"><h3>${j ? 'Decoded JWT' : 'Opaque token'}</h3>${j ? '' : '<p class="mut" style="margin:0">Not a JWT, so there is nothing to decode. Showing what the token response said.</p>'}
     <table class="kv"><tbody>${rows.join('')}</tbody></table>
     ${j ? `<details><summary class="mut">All claims</summary><pre>${jhtml(P)}</pre></details><span class="mut">Decoded locally. The signature is not verified.</span>` : ''}</div>
@@ -768,48 +1075,91 @@ function vLogs() {
 
 /* ---------- compare: same tool call under several identities ---------- */
 const rtxt = r => (r?.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n') || JSON.stringify(r);
+let gridRes = null, gridBusy = false;
+const principal = id => { const s = S.servers.find(x => x.id === id); return !s ? '' : `<span class="who"><b>${s.auth === 'client_credentials' ? 'system agent' : s.auth === 'oauth' ? 'delegated (user)' : esc(s.auth)}</b>${s.clientId ? ' ' + esc(s.clientId) : ''}</span>`; };
+const idHead = id => `<span>${esc(sname(id))}${principal(id)}</span>`;
+const picked = () => [...document.querySelectorAll('#cids input:checked')].map(x => x.value);
+const userScen = () => { try { const v = JSON.parse(localStorage.getItem(LS + '_scen')); return Array.isArray(v) ? v : []; } catch { return []; } };
+const scenarios = () => [...SCEN.map(x => ({ ...x, preset: true })), ...userScen()];
+function saveScen(list) { localStorage.setItem(LS + '_scen', JSON.stringify(list)); gridRes = null; vCompare(); }
+function addScen() {
+  let a; try { a = collect('#cfrm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
+  saveScen([...userScen(), { tool: cmpTool, args: a }]);
+}
+const delScen = i => saveScen(userScen().filter((_, n) => n !== i));
+async function runCall(id, name, args) {
+  const t0 = performance.now(); let x;
+  try { const r = await rpc('tools/call', { name, arguments: args }, false, id); x = { kind: r?.isError ? 'isError' : 'ok', text: rtxt(r) }; }
+  catch (e) { x = { kind: 'error', text: e.message }; }
+  return { ...x, ms: Math.round(performance.now() - t0) };
+}
+/* ids whose result is not the most common one */
+function outliers(ids, res) {
+  const key = i => res[i].kind + '|' + res[i].text, cnt = {};
+  ids.forEach(i => cnt[key(i)] = (cnt[key(i)] || 0) + 1);
+  const base = ids.map(key).sort((x, y) => cnt[y] - cnt[x])[0];
+  return new Set(ids.filter(i => key(i) !== base));
+}
+/* One call at a time, in row then column order, so writes happen in a predictable sequence. */
+async function runGrid() {
+  const ids = picked(), rows = scenarios();
+  if (!ids.length) return toast('Select at least one identity.', 'err');
+  gridBusy = true; const g = gridRes = { ids, rows: rows.map(s => ({ s, r: {} })) }; vCompare();
+  try {
+    for (const row of g.rows) for (const id of ids) {
+      if (gridRes !== g) return;
+      const listed = !!live[id]?.tools.some(t => t.name === row.s.tool);
+      row.r[id] = { ...await runCall(id, row.s.tool, row.s.args || {}), listed };
+      if (view === 'compare') gridOut();
+    }
+  } finally { gridBusy = false; if (view === 'compare') vCompare(); }
+}
+const scenLabel = s => `${esc(s.name || s.tool)}<span class="who mono">${s.name ? esc(s.tool) + ' ' : ''}${Object.keys(s.args || {}).length ? esc(JSON.stringify(s.args)) : ''}</span>`;
+function gridOut() {
+  const o = $('#gout'); if (!o) return;
+  const list = scenarios(), ids = gridRes?.ids || [];
+  let u = 0;
+  o.innerHTML = !list.length ? '<p class="mut">No scenarios yet. Fill in a call above and choose “Add to grid”.</p>' : `<div class="grid"><table><thead><tr><th>Scenario</th>${ids.map(i => `<th>${idHead(i)}</th>`).join('')}<th></th></tr></thead><tbody>${list.map(s => {
+    const row = gridRes?.rows.find(r => JSON.stringify(r.s) === JSON.stringify(s)), done = row && ids.every(i => row.r[i]), out = done ? outliers(ids, row.r) : new Set(), n = s.preset ? -1 : u++;
+    return `<tr><td>${scenLabel(s)}</td>${ids.map(i => { const x = row?.r[i]; return !x ? '<td class="mut">…</td>' : `<td class="${out.has(i) ? 'diff' : ''}"><span class="tag ${x.kind === 'ok' ? '' : 'err'}" style="margin:0">${x.kind}</span>${x.listed ? '' : ' <span class="tag warn2">not listed</span>'}${out.has(i) ? ' <span class="tag warn2">differs</span>' : ''}<details><summary>Result, ${x.ms} ms</summary><pre>${jhtml(x.text)}</pre></details></td>`; }).join('')}<td>${n < 0 ? '' : `<button onclick="delScen(${n})" ${gridBusy ? 'disabled' : ''}>Remove</button>`}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
 function vCompare() {
   const ids = liveIds();
-  if (ids.length < 2) return $('#view').innerHTML = `<div class="empty"><h2>Connect two or more identities</h2><p>On the Servers view, use <b>Add identity</b> to copy a server with different scopes or client name, authorize each, then connect them.</p><button onclick="go('servers')">Open servers</button></div>`;
+  if (ids.length < 2) return $('#view').innerHTML = `<div class="empty"><h2>Connect two or more identities</h2><p>On the Servers view, use <b>Add identity</b> to copy a server with different scopes or client name, authorize each, then connect them. A system agent (client credentials) counts as an identity too.</p><button onclick="go('servers')">Open servers</button></div>`;
   const names = [...new Set(ids.flatMap(i => live[i].tools.map(t => t.name)))].sort();
   if (!names.includes(cmpTool)) cmpTool = names[0] || '';
   const t = ids.map(i => live[i].tools.find(x => x.name === cmpTool)).find(Boolean), pr = t?.inputSchema?.properties || {}, rq = t?.inputSchema?.required || [];
   const diffRows = names.filter(n => ids.some(i => !live[i].tools.some(x => x.name === n)));
   $('#view').innerHTML = `<div class="hd"><h2>Compare identities</h2></div>
-  <div class="card"><h3>Tool list</h3>${diffRows.length ? `<table><thead><tr><th>Tool</th>${ids.map(i => `<th>${esc(sname(i))}</th>`).join('')}</tr></thead><tbody>${diffRows.map(n => `<tr><td class="mono">${esc(n)}</td>${ids.map(i => `<td>${live[i].tools.some(x => x.name === n) ? '✓' : '<span class="tag err" style="margin:0">missing</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="mut" style="margin:0">All ${ids.length} identities see the same ${names.length} tools.</p>`}</div>
+  <div class="card"><h3>Tool list</h3>${diffRows.length ? `<table><thead><tr><th>Tool</th>${ids.map(i => `<th>${idHead(i)}</th>`).join('')}</tr></thead><tbody>${diffRows.map(n => `<tr><td class="mono">${esc(n)}</td>${ids.map(i => `<td>${live[i].tools.some(x => x.name === n) ? '✓' : '<span class="tag err" style="margin:0">missing</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="mut" style="margin:0">All ${ids.length} identities see the same ${names.length} tools.</p>`}</div>
   <div class="card" style="margin-top:12px"><h3>Run as…</h3>
   <label>Tool<select onchange="cmpTool=this.value;cmpRes=null;vCompare()">${names.map(n => `<option ${n === cmpTool ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
   <div id="cfrm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
-  <div class="chk" id="cids">${ids.map(i => `<label><input type="checkbox" value="${i}" checked>${esc(sname(i))}</label>`).join('')}</div>
-  <div><button id="cgo" onclick="runAll()">Run under each selected identity</button></div></div><div id="cout"></div>`;
-  cmpOut();
+  <div class="chk" id="cids">${ids.map(i => `<label><input type="checkbox" value="${i}" checked>${idHead(i)}</label>`).join('')}</div>
+  <div><button id="cgo" onclick="runAll()">Run under each selected identity</button> <button onclick="addScen()" ${gridBusy ? 'disabled' : ''}>Add to grid</button></div></div><div id="cout"></div>
+  <div class="card" style="margin-top:12px"><h3>Scenario grid</h3><p class="mut">Runs every scenario under the identities selected above, one call at a time. Writes are real, and one identity’s write is visible to the next.</p>
+  <button id="ggo" onclick="runGrid()" ${gridBusy || !scenarios().length ? 'disabled' : ''}>Run grid</button><div id="gout"></div></div>`;
+  cmpOut(); gridOut();
 }
 async function runAll() {
   let a; try { a = collect('#cfrm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
-  const ids = [...document.querySelectorAll('#cids input:checked')].map(x => x.value);
+  const ids = picked();
   if (!ids.length) return toast('Select at least one identity.', 'err');
   $('#cgo').disabled = true; const res = cmpRes = { tool: cmpTool, r: {} };
-  await Promise.all(ids.map(async id => {
-    const t0 = performance.now();
-    try { const r = await rpc('tools/call', { name: res.tool, arguments: a }, false, id); res.r[id] = { kind: r?.isError ? 'isError' : 'ok', text: rtxt(r) }; }
-    catch (e) { res.r[id] = { kind: 'error', text: e.message }; }
-    res.r[id].ms = Math.round(performance.now() - t0);
-  }));
+  await Promise.all(ids.map(async id => { res.r[id] = await runCall(id, res.tool, a); }));
   if (view === 'compare') { $('#cgo').disabled = false; cmpOut(); }
 }
 function cmpOut() {
   const o = $('#cout'); if (!o || !cmpRes) return;
-  const ids = Object.keys(cmpRes.r), key = id => cmpRes.r[id].kind + '|' + cmpRes.r[id].text, cnt = {};
-  ids.forEach(i => cnt[key(i)] = (cnt[key(i)] || 0) + 1);
-  const base = ids.map(key).sort((x, y) => cnt[y] - cnt[x])[0], same = ids.every(i => key(i) === base);
+  const ids = Object.keys(cmpRes.r), out = outliers(ids, cmpRes.r), same = !out.size;
   o.innerHTML = `<p class="${same ? 'mut' : ''}" style="margin:12px 0 0">${ids.length < 2 ? '' : same ? 'All results are identical.' : '<b style="color:#f4b26a">Results differ</b> — outlying columns are outlined.'}</p><div class="cmp">${ids.map(i => { const x = cmpRes.r[i];
-    return `<div class="col ${x.kind !== 'ok' ? 'bad' : ''} ${!same && key(i) !== base ? 'diff' : ''}"><h4>${esc(sname(i))}<span class="tag ${x.kind === 'ok' ? '' : 'err'}">${x.kind}</span>${!same && key(i) !== base ? '<span class="tag warn2" style="margin-left:0">differs</span>' : ''}<span class="mut" style="margin-left:auto;font-weight:400">${x.ms} ms</span></h4><div class="box"><pre>${jhtml(x.text)}</pre></div></div>`; }).join('')}</div>`;
+    return `<div class="col ${x.kind !== 'ok' ? 'bad' : ''} ${out.has(i) ? 'diff' : ''}"><h4>${idHead(i)}<span class="tag ${x.kind === 'ok' ? '' : 'err'}">${x.kind}</span>${out.has(i) ? '<span class="tag warn2" style="margin-left:0">differs</span>' : ''}<span class="mut" style="margin-left:auto;font-weight:400">${x.ms} ms</span></h4><div class="box"><pre>${jhtml(x.text)}</pre></div></div>`; }).join('')}</div>`;
 }
 
 /* ---------- boot: handle OAuth redirect back ---------- */
 (async function () {
-  await loadDefaults(); init();
-  const q = new URLSearchParams(location.search), p = JSON.parse(localStorage.getItem(PENDING) || 'null');
+  await loadDefaults(); await store.key.load(); init();
+  const q = new URLSearchParams(location.search), p = store.pending.get();
   if (q.get('error')) { view = 'oauth'; toast('Authorization error: ' + q.get('error'), 'err'); history.replaceState({}, '', location.pathname); }
   else if (q.get('code') && p) {
     history.replaceState({}, '', location.pathname);
