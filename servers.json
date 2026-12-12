@@ -2,14 +2,16 @@
   "servers": [
     {
       "id": "crm",
-      "name": "CRM: Agent acting on behalf of a user",
+      "name": "CRM · User",
+      "description": "An agent acting on behalf of a signed-in user. It sees only what that person may see.",
       "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
       "auth": "oauth",
       "scopes": "crm:deals.read crm:deals.write"
     },
     {
       "id": "crm-pipeline-bot",
-      "name": "CRM: Agent acting as itself with its own identity",
+      "name": "CRM · Pipeline bot",
+      "description": "An agent acting as itself with its own identity. Shows what a system agent can do without a user.",
       "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
       "auth": "client_credentials",
       "clientId": "pipeline-bot",
@@ -17,6 +19,9 @@
     }
   ],
   "scenarios": [
-    { "name": "Who am I", "tool": "whoami_permissions" }
+    {
+      "name": "Who am I",
+      "tool": "whoami_permissions"
+    }
   ]
 }
