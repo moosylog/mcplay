@@ -86,6 +86,20 @@ summary:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .pop button{background:none;color:var(--tx);text-align:left;font-weight:500;padding:7px 10px;border-radius:6px;filter:none}
 .pop button:hover{background:var(--panel)}.pop button.danger{color:var(--err)}
 .srv .pop{top:auto;bottom:calc(100% + 6px)}.pop hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+
+/* tool / resource / prompt browser */
+main:has(.browse){max-width:1300px;padding-bottom:16px}
+.browse{grid-template-columns:minmax(280px,360px) minmax(0,1fr)}
+.lp{position:sticky;top:16px;display:flex;flex-direction:column;gap:8px;height:calc(100vh - 96px);min-height:360px;min-width:0}
+.lp input,.lp select{margin:0}.lp select{flex:1;min-width:0}.lp .az{display:flex;align-items:center;gap:6px;margin:0 0 0 auto;white-space:nowrap}.lp .az input{width:auto}
+.cnt{font-size:12.5px;display:flex;justify-content:space-between}button.link{background:none;color:var(--ac);padding:0}
+#ls{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
+#ls .item{padding:7px 10px;margin-bottom:6px;overflow-wrap:anywhere;border-color:var(--line)}#ls .item:hover{background:var(--panel2)}#ls .item.on{border-color:var(--ac);background:var(--panel2)}#ls .item p{-webkit-line-clamp:1}
+mark{background:#8b7cf655;color:inherit;border-radius:2px}
+.browse #tp{position:sticky;top:16px;max-height:calc(100vh - 96px);overflow:auto}.browse #tp>*{flex-shrink:0}#tp>h3,#tp>p{overflow-wrap:anywhere}
+#ls::-webkit-scrollbar,.browse #tp::-webkit-scrollbar{width:10px;height:10px}#ls::-webkit-scrollbar-thumb,.browse #tp::-webkit-scrollbar-thumb{background:#4a5060;border-radius:99px;border:2px solid var(--bg)}
+@supports not selector(::-webkit-scrollbar){#ls,.browse #tp{scrollbar-color:#4a5060 transparent}}
+@media(max-width:800px){.browse{grid-template-columns:minmax(0,1fr)}.lp,.browse #tp{position:static;height:auto;max-height:none;min-height:0}#ls{max-height:50vh}}
 </style>
 </head>
 <body>
@@ -176,7 +190,7 @@ function init() {
 }
 async function resetServers() {
   if (!confirm('Reset servers?\n\nThis clears everything saved in this browser (added or edited servers, tokens, signing keys, OAuth state) and reloads the list from ' + SERVERS_URL + '.')) return;
-  Object.keys(live).forEach(k => { endSession(k); delete live[k]; }); tool = null; steps = {}; cmpRes = gridRes = null;
+  Object.keys(live).forEach(k => { endSession(k); delete live[k]; }); sel = {}; steps = {}; cmpRes = gridRes = null;
   [ccBad, ccErr].forEach(o => Object.keys(o).forEach(k => delete o[k]));
   store.clearAll();
   await loadDefaults(); init(); render();
@@ -184,11 +198,11 @@ async function resetServers() {
 }
 const srv = () => S.servers.find(s => s.id === S.active) || S.servers[0];
 const redirect = () => S.redirect || location.origin + location.pathname;
-const live = {}; let rpcId = 1, logs = [], view = 'servers', tool = null, steps = {}, cmpTool = '', cmpRes = null;
+const live = {}; let rpcId = 1, logs = [], view = 'servers', sel = {}, steps = {}, cmpTool = '', cmpRes = null;
 const cur = () => live[S.active]?.info ? live[S.active] : null;
 const liveIds = () => Object.keys(live).filter(k => live[k].info);
 const sname = id => S.servers.find(x => x.id === id)?.name || id;
-const liveSel = () => liveIds().length > 1 ? `<select style="width:auto;margin:0" onchange="S.active=this.value;tool=null;save();render()">${liveIds().map(k => `<option value="${k}" ${k === S.active ? 'selected' : ''}>${esc(sname(k))}</option>`).join('')}</select>` : '';
+const liveSel = () => liveIds().length > 1 ? `<select style="width:auto;margin:0" onchange="S.active=this.value;save();render()">${liveIds().map(k => `<option value="${k}" ${k === S.active ? 'selected' : ''}>${esc(sname(k))}</option>`).join('')}</select>` : '';
 
 /* ---------- shell ---------- */
 const NAV = [['servers','◉','Servers'],['tools','⚒','Tools'],['resources','▦','Resources'],['prompts','✎','Prompts'],['compare','⇄','Compare'],['oauth','⚿','OAuth debugger'],['token','◈','Token inspector'],['logs','≡','Logs']];
@@ -210,7 +224,7 @@ function render() {
   const file = location.protocol === 'file:';
   $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/index.html</code>.</div>' : '')
     + (loadErr && !file ? `<div class="warn">Could not load <code>${esc(new URL(SERVERS_URL, location.href).href)}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
-  ({ servers: vServers, tools: vTools, resources: () => vList('resources'), prompts: () => vList('prompts'), compare: vCompare, oauth: vOAuth, token: vToken, logs: vLogs })[view]();
+  ({ servers: vServers, tools: () => vBrowse('tools'), resources: () => vBrowse('resources'), prompts: () => vBrowse('prompts'), compare: vCompare, oauth: vOAuth, token: vToken, logs: vLogs })[view]();
 }
 function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', 5000); }
 function log(dir, label, data) { logs.unshift({ t: new Date().toLocaleTimeString(), dir, label, data }); if (logs.length > 300) logs.pop(); view === 'logs' ? vLogs() : nav(); }
@@ -686,11 +700,18 @@ async function connect(id = S.active, quiet) {
     live[id].ver = init.protocolVersion;
     await rpc('notifications/initialized', {}, true, id);
     const L = Object.assign(live[id], { info: init.serverInfo || {}, caps: init.capabilities || {}, tools: [], resources: [], prompts: [] });
+    const partial = [];
     await Promise.all([['tools', 'tools/list'], ['resources', 'resources/list'], ['prompts', 'prompts/list']].map(async ([k, m]) => {
       if (k !== 'tools' && !L.caps[k]) return;
-      try { L[k] = (await rpc(m, {}, false, id))[k] || []; } catch {}
+      const seen = new Set(); let cursor;
+      try {
+        do {
+          const r = await rpc(m, cursor ? { cursor } : {}, false, id);
+          L[k].push(...(r[k] || [])); cursor = r.nextCursor;
+        } while (cursor && !seen.has(cursor) && seen.add(cursor) && seen.size < 200);
+      } catch { if (L[k].length) partial.push(k); }
     }));
-    toast(`Connected: ${s.name} (MCP ${live[id].ver})`, 'ok');
+    toast(partial.length ? `Connected: ${s.name}, but the ${partial.join(' and ')} list is incomplete. See Logs.` : `Connected: ${s.name} (MCP ${live[id].ver})`, partial.length ? 'err' : 'ok');
     quiet ? render() : (S.active = id, go('tools'));
     return true;
   } catch (e) {
@@ -712,7 +733,7 @@ async function start(id) {
 function clearToken(s) { Object.assign(s, TOK0, { code: '' }); steps = {}; store.pending.clear(); save(); }
 function disc(id = S.active, reset) {
   const s = S.servers.find(x => x.id === id);
-  endSession(id); delete live[id]; tool = null; cmpRes = null;
+  endSession(id); delete live[id]; cmpRes = null;
   if (reset && s) clearToken(s);
   render(); toast(reset ? 'Disconnected, token reset' : 'Disconnected');
 }
@@ -938,17 +959,92 @@ function edit(id) {
 }
 function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); endSession(id); delete live[id]; forgetSecret(id); store.key.del(id); delete ccBad[id]; delete ccErr[id]; S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
 
-function vTools() {
-  if (!cur()) return empty('tools');
-  $('#view').innerHTML = `<div class="hd"><h2>Tools</h2><div class="row g">${liveSel()}<input id="q" style="width:240px;margin:0" placeholder="Filter tools" oninput="tl()"></div></div><div class="split"><div id="tl"></div><div class="card" id="tp"></div></div>`;
-  tl(); pane();
+/* ---------- tool / resource / prompt browser ---------- */
+const finds = {}; // search, prefix and sort per server and kind, kept while you move between views
+const find = k => finds[S.active + ':' + k] ||= { q: '', g: '', az: false };
+const termsOf = k => find(k).q.toLowerCase().split(/\s+/).filter(Boolean);
+const labelOf = x => String(x.name || x.uri || '');
+const paramsOf = x => [...Object.keys(x.inputSchema?.properties || {}), ...(x.arguments || []).map(a => a.name)];
+/* prefix of a tool or prompt name (crm_, deals., listX); scheme and first segment of a resource URI */
+const groupOf = (k, x) => k === 'resources'
+  ? (String(x.uri).match(/^[a-z][\w+.-]*:(?:\/\/)?\/?[^\/?#]*/i) || [''])[0]
+  : (labelOf(x).match(/^(.+?)(?=[_.\-:\/]|(?<=[a-z])[A-Z])/) || ['', ''])[1];
+function groupsOf(k) {
+  const n = Object.create(null); cur()[k].forEach(x => { const g = groupOf(k, x); if (g) n[g] = (n[g] || 0) + 1; });
+  return Object.entries(n).filter(([, c]) => c > 1).sort((a, b) => a[0].localeCompare(b[0]));
 }
-function tl() {
-  const q = ($('#q')?.value || '').toLowerCase();
-  $('#tl').innerHTML = cur().tools.map((t, i) => [t, i]).filter(([t]) => (t.name + (t.description || '')).toLowerCase().includes(q))
-    .map(([t, i]) => `<div class="item ${tool === t ? 'on' : ''}" onclick="pick(${i})"><b class="mono">${esc(t.name)}</b><p>${esc(t.description || 'No description')}</p></div>`).join('') || '<p class="mut">No matching tools.</p>';
+/* Every word must match. Name hits rank above parameter hits, then description hits. */
+function matches(k) {
+  const { g, az } = find(k), terms = termsOf(k), gs = groupsOf(k).map(x => x[0]);
+  return cur()[k].map((x, i) => {
+    const gx = groupOf(k, x);
+    if (g && (g === '~' ? gs.includes(gx) : gx !== g)) return;
+    const name = [x.name, x.title, x.uri].filter(Boolean).join(' ').toLowerCase(), par = paramsOf(x).join(' ').toLowerCase(), desc = String(x.description || '').toLowerCase();
+    let score = 0;
+    for (const t of terms) { const n = name.startsWith(t) ? 4 : name.includes(t) ? 3 : par.includes(t) ? 2 : desc.includes(t) ? 1 : 0; if (!n) return; score += n; }
+    return { x, i, score };
+  }).filter(Boolean).sort((a, b) => b.score - a.score || (az ? labelOf(a.x).localeCompare(labelOf(b.x)) : a.i - b.i));
 }
-function pick(i) { tool = cur().tools[i]; tl(); pane(); }
+function mark(text, terms) {
+  if (!terms.length) return esc(text);
+  const re = new RegExp('(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+  return String(text).split(re).map((p, i) => i % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join('');
+}
+function itemRow(k, { x, i }, terms) {
+  const d = String(x.description || x.uri || 'No description'), low = d.toLowerCase();
+  const at = Math.min(...terms.map(t => low.indexOf(t)).filter(n => n >= 0));
+  const snip = at > 40 && at < Infinity ? '…' + d.slice(at - 20) : d; // keep the matched word visible
+  const hit = v => terms.some(t => v.toLowerCase().includes(t)), par = paramsOf(x).filter(hit);
+  return `<div class="item ${sel[k] === x ? 'on' : ''}" role="option" aria-selected="${sel[k] === x}" id="it${i}" data-i="${i}" title="${esc(labelOf(x))}"><b class="mono">${mark(labelOf(x), terms)}</b><p>${mark(snip, terms)}</p>${par.length ? `<p>Parameter: ${mark(par.join(', '), terms)}</p>` : ''}${x.uri && x.description && hit(x.uri) ? `<p>${mark(x.uri, terms)}</p>` : ''}</div>`;
+}
+function vBrowse(k) {
+  if (!cur()) return empty(k);
+  const all = cur()[k], f = find(k), gs = groupsOf(k), title = k[0].toUpperCase() + k.slice(1);
+  const rest = all.length - gs.reduce((n, g) => n + g[1], 0);
+  if (!all.includes(sel[k])) delete sel[k];
+  if (f.g && f.g !== '~' && !gs.some(g => g[0] === f.g)) f.g = '';
+  const head = `<div class="hd"><h2>${title}</h2>${liveSel()}</div>`;
+  if (!all.length) return $('#view').innerHTML = head + `<p class="mut">This server exposes no ${k}.</p>`;
+  const opt = (v, l) => `<option value="${esc(v)}" ${f.g === v ? 'selected' : ''}>${esc(l)}</option>`;
+  $('#view').innerHTML = head + `<div class="split browse"><div class="lp">
+    <input id="q" type="search" role="combobox" aria-expanded="true" aria-controls="ls" aria-label="Search ${k}" placeholder="Search ${k} (press /)" autocomplete="off" spellcheck="false" value="${esc(f.q)}">
+    <div class="row">${gs.length > 1 ? `<select id="grp" aria-label="Filter by prefix">${opt('', 'All prefixes')}${gs.map(([g, n]) => opt(g, `${g} (${n})`)).join('')}${rest ? opt('~', `Other (${rest})`) : ''}</select>` : ''}<label class="az"><input type="checkbox" id="az" ${f.az ? 'checked' : ''}>Sort A–Z</label></div>
+    <div class="mut cnt"><span id="cnt" aria-live="polite"></span><button type="button" class="link" id="clr">Clear filters</button></div>
+    <div id="ls" role="listbox" aria-label="${title}"></div></div><div class="card" id="tp"></div></div>`;
+  $('#q').oninput = e => { f.q = e.target.value; listItems(k); };
+  $('#q').onkeydown = e => searchKeys(e, k);
+  if ($('#grp')) $('#grp').onchange = e => { f.g = e.target.value; listItems(k); };
+  $('#az').onchange = e => { f.az = e.target.checked; listItems(k); };
+  $('#clr').onclick = () => { f.q = f.g = ''; vBrowse(k); $('#q').focus(); };
+  $('#ls').onclick = e => { const el = e.target.closest('[data-i]'); if (el) choose(k, +el.dataset.i, true); };
+  listItems(k); detail(k);
+  $('#ls .on')?.scrollIntoView({ block: 'nearest' });
+}
+function listItems(k) {
+  const f = find(k), terms = termsOf(k), m = matches(k), total = cur()[k].length;
+  $('#cnt').textContent = m.length === total ? `${total} ${k}` : `${m.length} of ${total} ${k}`;
+  $('#clr').hidden = !(f.q || f.g);
+  $('#ls').innerHTML = m.map(r => itemRow(k, r, terms)).join('') || `<p class="mut">No ${k} match. Try fewer words or clear the filters.</p>`;
+  $('#ls').scrollTop = 0;
+}
+function choose(k, i, clicked) {
+  sel[k] = cur()[k][i];
+  document.querySelectorAll('#ls .item').forEach(el => { const on = +el.dataset.i === i; el.classList.toggle('on', on); el.setAttribute('aria-selected', on); if (on) el.scrollIntoView({ block: 'nearest' }); });
+  $('#q').setAttribute('aria-activedescendant', 'it' + i);
+  detail(k); $('#tp').scrollTop = 0;
+  if (clicked && matchMedia('(max-width:800px)').matches) $('#tp').scrollIntoView();
+}
+function searchKeys(e, k) {
+  if (!['Escape', 'Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === 'Escape') { find(k).q = e.target.value = ''; return listItems(k); }
+  const els = [...document.querySelectorAll('#ls .item')]; if (!els.length) return;
+  const at = els.findIndex(el => el.classList.contains('on'));
+  if (e.key === 'Enter') { if (at < 0) choose(k, +els[0].dataset.i); return $('#tp').querySelector('[data-k],button')?.focus(); }
+  const n = at < 0 ? 0 : Math.max(0, Math.min(els.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+  choose(k, +els[n].dataset.i);
+}
+document.addEventListener('keydown', e => { if (e.key === '/' && $('#q') && !$('#dlg').open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); $('#q').focus(); $('#q').select(); } });
 function field(k, p, req) {
   const ty = p.type || 'string', d = `data-k="${esc(k)}" data-t="${esc(ty)}"`, ph = esc(p.description || '');
   let el;
@@ -959,7 +1055,7 @@ function field(k, p, req) {
   return `<label>${esc(k)}${req ? ' *' : ''} <span class="mut">(${esc(ty)})</span>${el}</label>`;
 }
 function pane() {
-  if (!tool) return $('#tp').innerHTML = '<p class="mut">Pick a tool to fill in its parameters and run it.</p>';
+  const tool = sel.tools;
   const pr = tool.inputSchema?.properties || {}, rq = tool.inputSchema?.required || [];
   $('#tp').innerHTML = `<h3 class="mono">${esc(tool.name)}</h3><p class="mut" style="margin:0">${esc(tool.description || '')}</p>
   <div id="frm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
@@ -975,8 +1071,8 @@ function collect(sel) {
 }
 async function run() {
   let a; try { a = collect('#frm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
-  const b = $('#runb'); b.disabled = true;
-  try { show(await rpc('tools/call', { name: tool.name, arguments: a })); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); if (e.challenge) $('#out').innerHTML = challengeBar(S.active); }
+  const b = $('#runb'), tool = sel.tools; b.disabled = true;
+  try { const r = await rpc('tools/call', { name: tool.name, arguments: a }); if (b.isConnected) show(r); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); if (e.challenge && b.isConnected) $('#out').innerHTML = challengeBar(S.active); }
   b.disabled = false;
 }
 function show(r, raw = r) {
@@ -994,22 +1090,18 @@ function show(r, raw = r) {
 }
 function tab(a, i) { const p = a.parentElement; p.querySelectorAll('a').forEach(x => x.classList.remove('on')); a.classList.add('on'); const b = p.parentElement.querySelectorAll('.box'); b[0].hidden = !!i; b[1].hidden = !i; }
 
-function vList(kind) {
-  if (!cur()) return empty(kind);
-  const it = cur()[kind];
-  $('#view').innerHTML = `<div class="hd"><h2>${kind[0].toUpperCase() + kind.slice(1)}</h2>${liveSel()}</div><div class="split"><div>${it.map((x, i) => `<div class="item" onclick="pickL('${kind}',${i},this)"><b class="mono">${esc(x.name || x.uri)}</b><p>${esc(x.description || x.uri || '')}</p></div>`).join('') || `<p class="mut">This server exposes no ${kind}.</p>`}</div><div class="card" id="tp"><p class="mut">Pick an item on the left.</p></div></div>`;
-}
-function pickL(kind, i, el) {
-  document.querySelectorAll('.item').forEach(x => x.classList.remove('on')); el.classList.add('on');
-  const x = cur()[kind][i];
+function detail(kind) {
+  const x = sel[kind];
+  if (!x) return $('#tp').innerHTML = `<p class="mut">Pick a ${kind.slice(0, -1)} from the list to see its details.</p>`;
+  if (kind === 'tools') return pane();
   if (kind === 'resources') {
     $('#tp').innerHTML = `<h3 class="mono">${esc(x.name || x.uri)}</h3><p class="mut" style="margin:0">${esc(x.uri)}</p><div><button id="runb">Read resource</button></div><div id="out"></div>`;
-    $('#runb').onclick = async () => { try { const r = await rpc('resources/read', { uri: x.uri }); show({ content: (r.contents || []).map(c => ({ type: 'text', text: c.text ?? JSON.stringify(c) })) }, r); } catch (e) { toast(e.message, 'err'); } };
+    const b = $('#runb'); b.onclick = async () => { try { const r = await rpc('resources/read', { uri: x.uri }); b.isConnected && show({ content: (r.contents || []).map(c => ({ type: 'text', text: c.text ?? JSON.stringify(c) })) }, r); } catch (e) { toast(e.message, 'err'); } };
   } else {
     $('#tp').innerHTML = `<h3 class="mono">${esc(x.name)}</h3><p class="mut" style="margin:0">${esc(x.description || '')}</p><div id="frm">${(x.arguments || []).map(a => field(a.name, { type: 'string', description: a.description }, a.required)).join('')}</div><div><button id="runb">Get prompt</button></div><div id="out"></div>`;
-    $('#runb').onclick = async () => {
+    const b = $('#runb'); b.onclick = async () => {
       const args = {}; document.querySelectorAll('#frm [data-k]').forEach(e => e.value.trim() && (args[e.dataset.k] = e.value.trim()));
-      try { const r = await rpc('prompts/get', { name: x.name, arguments: args }); show({ content: (r.messages || []).map(m => ({ type: 'text', text: `${m.role}: ${m.content?.text ?? JSON.stringify(m.content)}` })) }, r); } catch (e) { toast(e.message, 'err'); }
+      try { const r = await rpc('prompts/get', { name: x.name, arguments: args }); b.isConnected && show({ content: (r.messages || []).map(m => ({ type: 'text', text: `${m.role}: ${m.content?.text ?? JSON.stringify(m.content)}` })) }, r); } catch (e) { toast(e.message, 'err'); }
     };
   }
 }
@@ -1138,7 +1230,7 @@ function vCompare() {
   const t = ids.map(i => live[i].tools.find(x => x.name === cmpTool)).find(Boolean), pr = t?.inputSchema?.properties || {}, rq = t?.inputSchema?.required || [];
   const diffRows = names.filter(n => ids.some(i => !live[i].tools.some(x => x.name === n)));
   $('#view').innerHTML = `<div class="hd"><h2>Compare identities</h2></div>
-  <div class="card"><h3>Tool list</h3>${diffRows.length ? `<table><thead><tr><th>Tool</th>${ids.map(i => `<th>${idHead(i)}</th>`).join('')}</tr></thead><tbody>${diffRows.map(n => `<tr><td class="mono">${esc(n)}</td>${ids.map(i => `<td>${live[i].tools.some(x => x.name === n) ? '✓' : '<span class="tag err" style="margin:0">missing</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="mut" style="margin:0">All ${ids.length} identities see the same ${names.length} tools.</p>`}</div>
+  <div class="card"><h3>Tool list</h3>${diffRows.length ? `<div style="max-height:320px;overflow:auto"><table><thead><tr><th>Tool</th>${ids.map(i => `<th>${idHead(i)}</th>`).join('')}</tr></thead><tbody>${diffRows.map(n => `<tr><td class="mono">${esc(n)}</td>${ids.map(i => `<td>${live[i].tools.some(x => x.name === n) ? '✓' : '<span class="tag err" style="margin:0">missing</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="mut" style="margin:0">All ${ids.length} identities see the same ${names.length} tools.</p>`}</div>
   <div class="card" style="margin-top:12px"><h3>Run as…</h3>
   <label>Tool<select onchange="cmpTool=this.value;cmpRes=null;vCompare()">${names.map(n => `<option ${n === cmpTool ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
   <div id="cfrm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
