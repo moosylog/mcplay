@@ -3,22 +3,41 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0e0f12">
+<script>/* runs before first paint; the only place besides `store.theme` that reads the saved theme */
+(function(){var p='system';try{p=localStorage.getItem('mcplay_theme')||'system'}catch(e){}
+var l=p==='light'||(p!=='dark'&&matchMedia('(prefers-color-scheme: light)').matches);document.documentElement.dataset.theme=l?'light':'dark'})();</script>
 <title>MCPlay</title>
 <style>
-:root{--bg:#0e0f12;--panel:#16181d;--panel2:#1d2027;--line:#2a2e38;--tx:#e6e8ec;--mut:#8b92a0;--ac:#8b7cf6;--ok:#3ddc97;--err:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+/* Theme: JS always sets data-theme to the resolved "dark" or "light" (see the script in <head>), so only two blocks are needed */
+:root{color-scheme:dark;--bg:#0e0f12;--panel:#16181d;--panel2:#1d2027;--line:#2a2e38;--tx:#e6e8ec;--mut:#8b92a0;--ac:#8b7cf6;--ok:#3ddc97;--err:#ff6b6b;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+--on-ac:#14112a;--on-ok:#06281e;--on-err:#2b0808;--amber:#f4b26a;--item-b:#c4bcff;--pre:#c9cdd6;
+--jk:#9cc2ff;--js:#7ee2a8;--jn:#f4b26a;--jb:#c4a7ff;--jz:#ff8f9f;
+--warn-bg:#3a2c0f;--warn-bd:#7a5a16;--warn-tx:#f5d98b;
+--hov:#3a3f4c;--sb:#4a5060;--row:#ffffff08;--dot:#555b68;--mark:#8b7cf655;
+--ac-a:#8b7cf666;--ok-a:#3ddc9766;--err-glow:#ff6b6b22;--pulse1:#8b7cf688;--pulse0:#8b7cf600;
+--shadow:#0005;--shadow2:#0008;--backdrop:#000a}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f5f8;--panel:#ffffff;--panel2:#eceef3;--line:#d9dce4;--tx:#1b1e26;--mut:#586071;--ac:#5646d8;--ok:#0f7a55;--err:#c92f2f;
+--on-ac:#ffffff;--on-ok:#ffffff;--on-err:#ffffff;--amber:#a15508;--item-b:#4638c4;--pre:#2a2f3a;
+--jk:#1d5cb8;--js:#16794d;--jn:#a15508;--jb:#7a3fd1;--jz:#bf2450;
+--warn-bg:#fff5dc;--warn-bd:#e2c070;--warn-tx:#68480a;
+--hov:#b9bfcc;--sb:#b3b9c6;--row:#0000000a;--dot:#a9b0be;--mark:#5646d833;
+--ac-a:#5646d866;--ok-a:#0f7a5566;--err-glow:#c92f2f22;--pulse1:#5646d888;--pulse0:#5646d800;
+--shadow:#1b1e2618;--shadow2:#1b1e262b;--backdrop:#1b1e2670}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 var(--sans)}
 .app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
 aside{background:var(--panel);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:16px;position:sticky;top:0;height:100vh}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em}
-.logo{width:26px;height:26px;border-radius:8px;background:var(--ac);color:#12101f;display:grid;place-items:center;font-size:12px}
+.logo{width:26px;height:26px;border-radius:8px;background:var(--ac);color:var(--on-ac);display:grid;place-items:center;font-size:12px}
 .brand small{color:var(--mut);font-weight:400;font-size:12px}
 nav{display:flex;flex-direction:column;gap:2px;flex:1}
 nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--mut);cursor:pointer;user-select:none}
 nav a span{width:16px;text-align:center}nav a em{margin-left:auto;font-style:normal;font-size:12px;background:var(--panel2);padding:0 7px;border-radius:99px}
 nav a:hover{color:var(--tx);background:var(--panel2)}nav a.on{color:var(--tx);background:var(--panel2);box-shadow:inset 2px 0 var(--ac)}
 .pill{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;color:var(--mut);font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.dot{width:8px;height:8px;border-radius:50%;background:#555b68;flex:none;display:inline-block}.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dot);flex:none;display:inline-block}.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 main{padding:24px 28px 64px;max-width:1100px;width:100%}
 h2{margin:0;font-size:20px;letter-spacing:-.01em}h3{margin:0 0 6px;font-size:15px}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
@@ -32,17 +51,17 @@ label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:10px}
 input,select,textarea{display:block;width:100%;margin-top:4px;background:var(--bg);border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:8px 10px;font:inherit}
 input.mono,textarea.mono{font-family:var(--mono);font-size:12.5px}
 input:focus,select:focus,textarea:focus,button:focus-visible,nav a:focus-visible{outline:2px solid var(--ac);outline-offset:1px;border-color:transparent}
-button{background:var(--ac);color:#14112a;border:0;border-radius:8px;padding:8px 14px;font:600 13px var(--sans);cursor:pointer}
+button{background:var(--ac);color:var(--on-ac);border:0;border-radius:8px;padding:8px 14px;font:600 13px var(--sans);cursor:pointer}
 button:hover{filter:brightness(1.1)}button:disabled{opacity:.5;cursor:wait}
 button.ghost{background:transparent;color:var(--tx);border:1px solid var(--line)}button.sm{padding:3px 10px;margin-left:auto}
 .split{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
 .item{padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:var(--panel)}
 .item p{margin:2px 0 0;color:var(--mut);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.item:hover,.item.on{border-color:var(--ac)}.item b{color:#c4bcff}
+.item:hover,.item.on{border-color:var(--ac)}.item b{color:var(--item-b)}
 .tabs{display:flex;gap:4px;margin:16px 0 8px;align-items:center}.tabs a{padding:4px 12px;border-radius:7px;cursor:pointer;color:var(--mut)}.tabs a.on{background:var(--panel2);color:var(--tx)}
 .box{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:480px}
-pre{margin:0;font:12.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:#c9cdd6}
-.jk{color:#9cc2ff}.js{color:#7ee2a8}.jn{color:#f4b26a}.jb{color:#c4a7ff}.jz{color:#ff8f9f;font-style:italic}
+pre{margin:0;font:12.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;color:var(--pre)}
+.jk{color:var(--jk)}.js{color:var(--js)}.jn{color:var(--jn)}.jb{color:var(--jb)}.jz{color:var(--jz);font-style:italic}
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
 .empty{text-align:center;padding:80px 0;color:var(--mut)}.empty h2{color:var(--tx);margin-bottom:6px}.empty button{margin-top:14px}
 details.step,details.log{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:10px 14px}
@@ -50,17 +69,17 @@ details.step{border-left:3px solid var(--line)}details.step.ok{border-left-color
 summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
 details pre{margin-top:10px;max-height:260px;overflow:auto}
 .num{width:22px;height:22px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:12px;flex:none}
-.ok .num{background:var(--ok);color:#06281e}.err .num{background:var(--err);color:#2b0808}
+.ok .num{background:var(--ok);color:var(--on-ok)}.err .num{background:var(--err);color:var(--on-err)}
 .steps{margin-top:16px}
 .log.out .arrow{color:var(--ac)}.log.in .arrow{color:var(--ok)}.log.err .arrow{color:var(--err)}
-.warn{background:#3a2c0f;border:1px solid #7a5a16;color:#f5d98b;padding:10px 14px;border-radius:10px;margin-bottom:16px}
-dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(440px,92vw)}dialog::backdrop{background:#000a}
+.warn{background:var(--warn-bg);border:1px solid var(--warn-bd);color:var(--warn-tx);padding:10px 14px;border-radius:10px;margin-bottom:16px}
+dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(440px,92vw)}dialog::backdrop{background:var(--backdrop)}
 #toast{position:fixed;right:20px;bottom:20px;max-width:380px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--ac);padding:10px 14px;border-radius:10px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
 #toast.show{opacity:1;transform:none}#toast.ok{border-left-color:var(--ok)}#toast.err{border-left-color:var(--err)}
 @media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}nav{flex-direction:row;overflow-x:auto;flex-basis:100%;order:3}.pill{margin-left:auto}.split{grid-template-columns:1fr}main{padding:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.col.diff{border-color:#f4b26a}.col.bad{border-color:var(--err)}.col h4{margin:0 0 8px;display:flex;gap:8px;align-items:center;font-size:14px}.chk{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)}.chk input{width:auto;margin:0}.who{display:block;font-weight:400;font-size:12px;color:var(--mut);overflow-wrap:anywhere}.who b{color:var(--tx);font-weight:600}.grid:not(.srvs){overflow-x:auto}.grid td{vertical-align:top;min-width:160px}.grid td.diff{outline:1px solid #f4b26a;outline-offset:-2px}.grid pre{max-height:180px;max-width:320px}.tag.warn2{color:#f4b26a;border-color:#f4b26a}
-.chip{display:inline-block;font:12px/1.6 var(--mono);border:1px solid var(--line);border-radius:6px;padding:0 8px;margin:0 6px 6px 0}.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.err{color:var(--err);border-color:var(--err)}.chip.w{color:#f4b26a;border-color:#f4b26a}.row .chip{margin:0}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.col.diff{border-color:var(--amber)}.col.bad{border-color:var(--err)}.col h4{margin:0 0 8px;display:flex;gap:8px;align-items:center;font-size:14px}.chk{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0}.chk label{display:flex;gap:6px;align-items:center;margin:0;color:var(--tx)}.chk input{width:auto;margin:0}.who{display:block;font-weight:400;font-size:12px;color:var(--mut);overflow-wrap:anywhere}.who b{color:var(--tx);font-weight:600}.grid:not(.srvs){overflow-x:auto}.grid td{vertical-align:top;min-width:160px}.grid td.diff{outline:1px solid var(--amber);outline-offset:-2px}.grid pre{max-height:180px;max-width:320px}.tag.warn2{color:var(--amber);border-color:var(--amber)}
+.chip{display:inline-block;font:12px/1.6 var(--mono);border:1px solid var(--line);border-radius:6px;padding:0 8px;margin:0 6px 6px 0}.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.err{color:var(--err);border-color:var(--err)}.chip.w{color:var(--amber);border-color:var(--amber)}.row .chip{margin:0}
 .chk.v{flex-direction:column;gap:8px}.chk.v small{color:var(--mut)}#scl:empty::before{content:'No scopes advertised or configured. Add one below.';color:var(--mut)}
 .kv td:first-child{white-space:nowrap;color:var(--mut);width:1%;padding-right:22px;vertical-align:top}.kv pre{max-height:none;margin:4px 0 0}
 .warn button{margin-right:6px}.warn .mono{word-break:break-all}
@@ -82,7 +101,7 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 .menu>summary{width:32px;height:32px;justify-content:center;border:1px solid var(--line);border-radius:8px;color:var(--tx);font-size:16px;line-height:1;user-select:none}
 .menu>summary:hover,.menu[open]>summary{background:var(--panel2)}
 summary:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
-.pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:210px;display:flex;flex-direction:column;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 8px 24px #0008}
+.pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:210px;display:flex;flex-direction:column;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 8px 24px var(--shadow2)}
 .pop button{background:none;color:var(--tx);text-align:left;font-weight:500;padding:7px 10px;border-radius:6px;filter:none}
 .pop button:hover{background:var(--panel)}.pop button.danger{color:var(--err)}
 .srv .pop{top:auto;bottom:calc(100% + 6px)}.pop hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
@@ -95,11 +114,49 @@ main:has(.browse){max-width:1300px;padding-bottom:16px}
 .cnt{font-size:12.5px;display:flex;justify-content:space-between}button.link{background:none;color:var(--ac);padding:0}
 #ls{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
 #ls .item{padding:7px 10px;margin-bottom:6px;overflow-wrap:anywhere;border-color:var(--line)}#ls .item:hover{background:var(--panel2)}#ls .item.on{border-color:var(--ac);background:var(--panel2)}#ls .item p{-webkit-line-clamp:1}
-mark{background:#8b7cf655;color:inherit;border-radius:2px}
+mark{background:var(--mark);color:inherit;border-radius:2px}
 .browse #tp{position:sticky;top:16px;max-height:calc(100vh - 96px);overflow:auto}.browse #tp>*{flex-shrink:0}#tp>h3,#tp>p{overflow-wrap:anywhere}
-#ls::-webkit-scrollbar,.browse #tp::-webkit-scrollbar{width:10px;height:10px}#ls::-webkit-scrollbar-thumb,.browse #tp::-webkit-scrollbar-thumb{background:#4a5060;border-radius:99px;border:2px solid var(--bg)}
-@supports not selector(::-webkit-scrollbar){#ls,.browse #tp{scrollbar-color:#4a5060 transparent}}
+#ls::-webkit-scrollbar,.browse #tp::-webkit-scrollbar{width:10px;height:10px}#ls::-webkit-scrollbar-thumb,.browse #tp::-webkit-scrollbar-thumb{background:var(--sb);border-radius:99px;border:2px solid var(--bg)}
+@supports not selector(::-webkit-scrollbar){#ls,.browse #tp{scrollbar-color:var(--sb) transparent}}
 @media(max-width:800px){.browse{grid-template-columns:minmax(0,1fr)}.lp,.browse #tp{position:static;height:auto;max-height:none;min-height:0}#ls{max-height:50vh}}
+
+/* ux polish */
+@keyframes fadeup{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 var(--pulse1)}50%{box-shadow:0 0 0 6px var(--pulse0)}}
+#view>*{animation:fadeup .18s ease-out}
+button{transition:filter .12s,transform .08s,background .12s,border-color .12s}button:active:not(:disabled){transform:scale(.97)}
+button.ghost:hover{background:var(--panel2);border-color:var(--hov);filter:none}
+.card,.item,.col{transition:border-color .15s,box-shadow .15s,background .15s}.srv:hover{border-color:var(--hov);box-shadow:0 6px 24px var(--shadow)}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:7px}
+.dot.busy{background:var(--ac);animation:pulse 1.2s infinite}
+#pill{cursor:pointer;transition:border-color .15s,color .15s}#pill:hover{border-color:var(--ac);color:var(--tx)}
+nav a{transition:background .12s,color .12s}nav a kbd{margin-left:auto;opacity:0;font:10.5px var(--mono);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;transition:opacity .15s}nav a:hover kbd{opacity:1}nav a em+kbd,nav a kbd+em{margin-left:6px}
+nav a:hover em+kbd{display:none}
+kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--mut)}
+.empty .ico{width:56px;height:56px;margin:0 auto 14px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font-size:24px;color:var(--ac)}
+#toast{pointer-events:auto;cursor:pointer;padding-right:34px}#toast::after{content:'\00d7';position:absolute;right:12px;top:7px;color:var(--mut);font-size:18px;line-height:1}#toast:not(.show){pointer-events:none}
+.rbar{display:flex;align-items:center;gap:8px;margin:16px 0 8px;flex-wrap:wrap}.rbar .tabs{margin:0}.rbar .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.rbar button.ghost{padding:3px 10px}
+.chip.ok::before,.chip.err::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+th{position:sticky;top:-12px;background:var(--bg);z-index:1}tbody tr:hover td{background:var(--row)}
+.box{scrollbar-width:thin;scrollbar-color:var(--sb) transparent}
+label.bad input,label.bad select,label.bad textarea{border-color:var(--err);box-shadow:0 0 0 3px var(--err-glow)}
+label.bad::after{content:'Required';color:var(--err);font-size:11.5px;display:block;margin-top:3px}
+.runr{display:flex;align-items:center;gap:10px}.runr .mut{font-size:12px}
+details.log{transition:border-color .15s}details.log[open]{border-color:var(--hov)}details.log summary .cp{margin-left:10px;padding:1px 8px;font-size:12px}
+details.log.err{border-left:3px solid var(--err)}details.log.out{border-left:3px solid var(--ac-a)}details.log.in{border-left:3px solid var(--ok-a)}
+@media(prefers-reduced-motion:reduce){#view>*,.spin,.dot.busy{animation:none!important}}
+
+/* theme switcher + polish */
+::selection{background:var(--ac-a)}
+.seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:5px 4px;background:transparent;color:var(--mut);border-radius:8px;font:500 12px var(--sans);white-space:nowrap;filter:none}
+.seg button:hover{color:var(--tx);background:var(--panel2);filter:none}
+.seg button[aria-pressed=true]{background:var(--panel2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--line)}
+.seg button svg{flex:none}
+@media(prefers-reduced-motion:no-preference){:root.theming,:root.theming *,:root.theming *::before,:root.theming *::after{transition:background-color .2s,border-color .2s,color .2s,box-shadow .2s!important}}
+@media(max-width:800px){.seg{order:2;min-width:200px}}
 </style>
 </head>
 <body>
@@ -108,6 +165,11 @@ mark{background:#8b7cf655;color:inherit;border-radius:2px}
     <div class="brand"><span class="logo">&#9654;</span>MCPlay <small>demo</small></div>
     <nav id="nav"></nav>
     <div class="pill" id="pill"></div>
+    <div class="seg" id="theme" role="group" aria-label="Theme">
+      <button data-t="system" aria-pressed="false" title="Match your system (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="8.5" rx="1.6"/><path d="M5.5 14h5"/></svg>Auto</button>
+      <button data-t="light" aria-pressed="false" title="Light theme (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/></svg>Light</button>
+      <button data-t="dark" aria-pressed="false" title="Dark theme (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></svg>Dark</button>
+    </div>
   </aside>
   <main><div id="warn"></div><div id="view"></div></main>
 </div>
@@ -132,7 +194,7 @@ const jhtml = d => { if (typeof d === 'string') { try { d = JSON.parse(d); } cat
 /* ---------- server list: servers.json (defaults) + localStorage (user changes) ---------- */
 const LS = 'mcplay_v1', PENDING = 'mcplay_pending', CC = 'mcplay_cc_', SERVERS_URL = 'servers.json';
 let S = { active: '', servers: [], deleted: [] }, DEFAULTS = [], loadErr = '';
-/* All browser persistence goes through `store`. Nothing else touches localStorage or sessionStorage directly. */
+/* All browser persistence goes through `store`. Nothing else touches localStorage or sessionStorage directly (the pre-paint theme script in <head> only reads the theme). */
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } },
   save() { localStorage.setItem(LS, JSON.stringify(S)); },
@@ -148,6 +210,10 @@ const store = {
     async put(id, v) { this.all[id] = v; try { await idb('readwrite', o => o.put(v, id)); } catch { toast('Could not store the key. It lasts until reload.', 'err'); } },
     del(id) { delete this.all[id]; idb('readwrite', o => o.delete(id)).catch(() => {}); },
     clear() { this.all = {}; idb('readwrite', o => o.clear()).catch(() => {}); },
+  },
+  theme: { // 'system' | 'light' | 'dark'; kept apart from S so Reset servers never changes your look
+    get() { try { const v = localStorage.getItem('mcplay_theme'); return v === 'light' || v === 'dark' ? v : 'system'; } catch { return 'system'; } },
+    set(v) { try { v === 'system' ? localStorage.removeItem('mcplay_theme') : localStorage.setItem('mcplay_theme', v); } catch {} },
   },
   secret: { // client secrets of system agents: sessionStorage only (this tab, gone when it closes), never in S or localStorage
     get: id => { try { return sessionStorage.getItem(CC + id) || ''; } catch { return ''; } },
@@ -198,7 +264,7 @@ async function resetServers() {
 }
 const srv = () => S.servers.find(s => s.id === S.active) || S.servers[0];
 const redirect = () => S.redirect || location.origin + location.pathname;
-const live = {}; let rpcId = 1, logs = [], view = 'servers', sel = {}, steps = {}, cmpTool = '', cmpRes = null;
+const live = {}, connecting = {}; let rpcId = 1, logs = [], view = 'servers', sel = {}, steps = {}, cmpTool = '', cmpRes = null;
 const cur = () => live[S.active]?.info ? live[S.active] : null;
 const liveIds = () => Object.keys(live).filter(k => live[k].info);
 const sname = id => S.servers.find(x => x.id === id)?.name || id;
@@ -209,15 +275,37 @@ const NAV = [['servers','◉','Servers'],['tools','⚒','Tools'],['resources','�
 function nav() {
   $('#nav').innerHTML = NAV.map(([k, i, l]) => {
     const n = k === 'logs' ? logs.length : k === 'token' ? (srv() && isDead(srv()) ? '!' : 0) : cur() && cur()[k] ? cur()[k].length : 0;
-    return `<a tabindex="0" data-v="${k}" class="${view === k ? 'on' : ''}"><span>${i}</span>${l}${n ? `<em>${n}</em>` : ''}</a>`;
+    return `<a tabindex="0" data-v="${k}" class="${view === k ? 'on' : ''}" title="${l} (Alt+${NAV.findIndex(x => x[0] === k) + 1})"><span>${i}</span>${l}${n ? `<em>${n}</em>` : ''}<kbd>${NAV.findIndex(x => x[0] === k) + 1}</kbd></a>`;
   }).join('');
-  const L = liveIds(); $('#pill').innerHTML = L.length ? `<i class="dot ok"></i>${L.length > 1 ? L.length + ' connected' : esc(sname(L[0]))}` : '<i class="dot"></i>Not connected';
+  const L = liveIds(); $('#pill').title = 'Go to Servers'; $('#pill').innerHTML = Object.keys(connecting).length && !L.length ? '<i class="dot busy"></i>Connecting…' : L.length ? `<i class="dot ok"></i>${L.length > 1 ? L.length + ' connected' : esc(sname(L[0]))}` : '<i class="dot"></i>Not connected';
 }
 $('#nav').onclick = e => { const a = e.target.closest('a'); if (a) go(a.dataset.v); };
 $('#nav').onkeydown = e => { if (e.key === 'Enter') e.target.click(); };
+$('#pill').onclick = () => go('servers');
+document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); go(NAV[+e.code.slice(5) - 1][0]); } });
 /* popover menus (<details class="menu">): close on outside click, on choosing an item, and on Escape */
 document.addEventListener('click', e => document.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.pop button')) m.open = false; }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(m => { m.open = false; m.querySelector('summary').focus(); }); });
+/* ---------- theme: Auto follows the system, Light and Dark are saved choices ---------- */
+const THEMES = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], sysLight = matchMedia('(prefers-color-scheme: light)');
+function applyTheme(animate) {
+  const pref = store.theme.get(), root = document.documentElement, light = pref === 'light' || (pref === 'system' && sysLight.matches);
+  if (animate) { root.classList.add('theming'); clearTimeout(applyTheme.t); applyTheme.t = setTimeout(() => root.classList.remove('theming'), 300); }
+  root.dataset.theme = light ? 'light' : 'dark';
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
+  document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === pref)));
+}
+function setTheme(pref) { store.theme.set(pref); applyTheme(true); }
+$('#theme').onclick = e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.t); };
+sysLight.addEventListener('change', () => { if (store.theme.get() === 'system') applyTheme(true); });
+document.addEventListener('keydown', e => {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyT') {
+    e.preventDefault();
+    const next = THEMES[(THEMES.findIndex(t => t[0] === store.theme.get()) + 1) % THEMES.length];
+    setTheme(next[0]); toast('Theme: ' + next[1] + (next[0] === 'system' ? ' (follows your system)' : ''));
+  }
+});
+applyTheme();
 const go = v => { view = v; render(); };
 function render() {
   nav();
@@ -226,9 +314,11 @@ function render() {
     + (loadErr && !file ? `<div class="warn">Could not load <code>${esc(new URL(SERVERS_URL, location.href).href)}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
   ({ servers: vServers, tools: () => vBrowse('tools'), resources: () => vBrowse('resources'), prompts: () => vBrowse('prompts'), compare: vCompare, oauth: vOAuth, token: vToken, logs: vLogs })[view]();
 }
-function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', 5000); }
+function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; e.setAttribute('role', t === 'err' ? 'alert' : 'status'); clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', t === 'err' ? 9000 : 4000); }
+$('#toast').onclick = e => e.currentTarget.className = '';
+const copyText = (t, m = 'Copied') => navigator.clipboard.writeText(t).then(() => toast(m, 'ok'), () => toast('Could not copy to the clipboard.', 'err'));
 function log(dir, label, data) { logs.unshift({ t: new Date().toLocaleTimeString(), dir, label, data }); if (logs.length > 300) logs.pop(); view === 'logs' ? vLogs() : nav(); }
-const empty = k => $('#view').innerHTML = `<div class="empty"><h2>No server connected</h2><p>Connect a server to browse its ${k}.</p><button onclick="go('servers')">Open servers</button></div>`;
+const empty = k => $('#view').innerHTML = `<div class="empty"><div class="ico">&#9889;</div><h2>No server connected</h2><p>Connect a server to browse its ${k}.</p><button onclick="go('servers')">Open servers</button></div>`;
 
 /* ---------- tokens: decode, expiry, refresh, step-up ---------- */
 const TOK0 = { token: '', refresh: '', exp: 0, grant: null, expired: false, challenge: null, requested: '' };
@@ -693,7 +783,7 @@ async function endSession(id) {
 }
 
 async function connect(id = S.active, quiet) {
-  const s = S.servers.find(x => x.id === id); live[id] = { id, sess: null };
+  const s = S.servers.find(x => x.id === id); live[id] = { id, sess: null }; connecting[id] = 1; if (view === 'servers') render(); else nav();
   try {
     const init = await rpc('initialize', { protocolVersion: PROTO[0], capabilities: {}, clientInfo: { name: 'mcplay', version: '1.1.0' } }, false, id);
     if (!PROTO.includes(init.protocolVersion)) throw new Error(`Server answered protocol version ${init.protocolVersion}, which MCPlay does not support (${PROTO.join(', ')}).`);
@@ -712,10 +802,10 @@ async function connect(id = S.active, quiet) {
       } catch { if (L[k].length) partial.push(k); }
     }));
     toast(partial.length ? `Connected: ${s.name}, but the ${partial.join(' and ')} list is incomplete. See Logs.` : `Connected: ${s.name} (MCP ${live[id].ver})`, partial.length ? 'err' : 'ok');
-    quiet ? render() : (S.active = id, go('tools'));
+    delete connecting[id]; quiet ? render() : (S.active = id, go('tools'));
     return true;
   } catch (e) {
-    endSession(id); delete live[id];
+    endSession(id); delete live[id]; delete connecting[id];
     const rm = authOf(s).rejectedMsg;
     if (e.status === 401 && rm) toast(s.name + ': ' + (typeof rm === 'function' ? rm(s) : rm), 'err');
     else toast(s.name + ': connection failed: ' + e.message, 'err');
@@ -912,11 +1002,11 @@ function srvCard(s) {
   if ((oauth || cc) && (on || s.token)) menu.push(mi(on ? 'Disconnect &amp; reset token' : 'Reset token', `resetToken('${id}')`));
   menu.push('<hr>', mi('Delete', `del('${id}')`, 'danger'));
   return `<div class="card srv ${on ? 'on' : ''}"><div class="srv-b">
-    <div class="srv-t"><i class="dot ${on ? 'ok' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (cc && !s.clientId ? 'Not connected · needs a client ID' : cc && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
+    <div class="srv-t"><i class="dot ${on ? 'ok' : connecting[id] ? 'busy' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (cc && !s.clientId ? 'Not connected · needs a client ID' : cc && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
     ${s.description ? `<p class="srv-d" title="${esc(s.description)}">${esc(s.description)}</p>` : ''}
     <div class="urlr"><div class="url" title="${esc(s.url)}">${esc(s.url)}</div><button class="ghost sm" onclick="copyUrl('${id}')" title="Copy the endpoint URL" aria-label="Copy URL of ${esc(s.name)}">Copy</button></div>
     <div class="kvg">${rows.map(([k, v]) => `<span class="mut">${k}</span><div>${v}</div>`).join('')}</div></div>
-    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" onclick="${on ? `disc('${id}')` : `start('${id}')`}">${on ? 'Disconnect' : 'Connect'}</button>${(oauth || cc) && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
+    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" ${connecting[id] ? 'disabled' : ''} onclick="${on ? `disc('${id}')` : `start('${id}')`}">${connecting[id] ? '<i class="spin"></i>Connecting…' : on ? 'Disconnect' : 'Connect'}</button>${(oauth || cc) && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
     <details class="menu"><summary aria-label="More actions for ${esc(s.name)}" title="More actions">&#8943;</summary><div class="pop">${menu.join('')}</div></details></div></div>`;
 }
 function copyUrl(id) { const s = S.servers.find(x => x.id === id); navigator.clipboard.writeText(s.url).then(() => toast('URL copied', 'ok'), () => toast('Could not copy. Select the URL in the Edit dialog instead.', 'err')); }
@@ -1059,7 +1149,7 @@ function searchKeys(e, k) {
 }
 document.addEventListener('keydown', e => { if (e.key === '/' && $('#q') && !$('#dlg').open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); $('#q').focus(); $('#q').select(); } });
 function field(k, p, req) {
-  const ty = p.type || 'string', d = `data-k="${esc(k)}" data-t="${esc(ty)}"`, ph = esc(p.description || '');
+  const ty = p.type || 'string', d = `data-k="${esc(k)}" data-t="${esc(ty)}"${req ? ' data-req' : ''}`, ph = esc(p.description || '');
   let el;
   if (p.enum) el = `<select ${d}>${req ? '' : '<option value=""></option>'}${p.enum.map(v => `<option>${esc(v)}</option>`).join('')}</select>`;
   else if (ty === 'boolean') el = `<select ${d}><option value=""></option><option>true</option><option>false</option></select>`;
@@ -1072,7 +1162,9 @@ function pane() {
   const pr = tool.inputSchema?.properties || {}, rq = tool.inputSchema?.required || [];
   $('#tp').innerHTML = `<h3 class="mono">${esc(tool.name)}</h3><p class="mut" style="margin:0">${esc(tool.description || '')}</p>
   <div id="frm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
-  <div><button id="runb" onclick="run()">Run tool</button></div><div id="out"></div>`;
+  <div class="runr"><button id="runb" onclick="run()">Run tool</button><span class="mut"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span></div><div id="out"></div>`;
+  $('#frm').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } };
+  $('#frm').oninput = e => e.target.closest('label')?.classList.remove('bad');
 }
 function collect(sel) {
   const a = {};
@@ -1084,11 +1176,15 @@ function collect(sel) {
 }
 async function run() {
   let a; try { a = collect('#frm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
-  const b = $('#runb'), tool = sel.tools; b.disabled = true;
-  try { const r = await rpc('tools/call', { name: tool.name, arguments: a }); if (b.isConnected) show(r); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); if (e.challenge && b.isConnected) $('#out').innerHTML = challengeBar(S.active); }
-  b.disabled = false;
+  const miss = [...document.querySelectorAll('#frm [data-req]')].filter(e => e.value.trim() === '');
+  document.querySelectorAll('#frm label.bad').forEach(l => l.classList.remove('bad'));
+  if (miss.length) { miss.forEach(e => e.closest('label').classList.add('bad')); miss[0].focus(); return toast(`Fill in ${miss.length === 1 ? 'the required field' : miss.length + ' required fields'} first.`, 'err'); }
+  const b = $('#runb'), tool = sel.tools, t0 = performance.now(), lbl = b.textContent; b.disabled = true; b.innerHTML = '<i class="spin"></i>Running…';
+  try { const r = await rpc('tools/call', { name: tool.name, arguments: a }); if (b.isConnected) show(r, r, performance.now() - t0); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); if (e.challenge && b.isConnected) $('#out').innerHTML = challengeBar(S.active); }
+  if (b.isConnected) { b.disabled = false; b.textContent = lbl; }
 }
-function show(r, raw = r) {
+let lastRaw = '', lastTxt = '';
+function show(r, raw = r, ms) {
   const txt = (r?.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
   let h;
   try {
@@ -1099,9 +1195,11 @@ function show(r, raw = r) {
     }
   } catch {}
   h = h || `<pre>${jhtml(txt || raw)}</pre>`;
-  $('#out').innerHTML = `<div class="tabs"><a class="on" onclick="tab(this,0)">Formatted</a><a onclick="tab(this,1)">Raw JSON</a>${r?.isError ? '<span class="tag err">isError</span>' : ''}</div><div class="box">${h}</div><div class="box" hidden><pre>${jhtml(raw)}</pre></div>`;
+  lastRaw = JSON.stringify(raw, null, 2); lastTxt = txt;
+  const bad = !!r?.isError;
+  $('#out').innerHTML = `<div class="rbar"><div class="tabs"><a class="on" onclick="tab(this,0)">Formatted</a><a onclick="tab(this,1)">Raw JSON</a></div><span class="chip ${bad ? 'err' : 'ok'}">${bad ? 'Error' : 'Success'}</span>${ms != null ? `<span class="mut">${ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s'}</span>` : ''}<div class="sp"><button class="ghost" onclick="copyText(document.querySelector('#out .tabs a.on').textContent === 'Raw JSON' ? lastRaw : lastTxt || lastRaw)">Copy</button></div></div><div class="box">${h}</div><div class="box" hidden><pre>${jhtml(raw)}</pre></div>`;
 }
-function tab(a, i) { const p = a.parentElement; p.querySelectorAll('a').forEach(x => x.classList.remove('on')); a.classList.add('on'); const b = p.parentElement.querySelectorAll('.box'); b[0].hidden = !!i; b[1].hidden = !i; }
+function tab(a, i) { const p = a.parentElement; p.querySelectorAll('a').forEach(x => x.classList.remove('on')); a.classList.add('on'); const b = p.closest('#out, .rbar').parentElement.querySelectorAll('.box'); b[0].hidden = !!i; b[1].hidden = !i; }
 
 function detail(kind) {
   const x = sel[kind];
@@ -1181,7 +1279,7 @@ function vToken() {
 function vLogs() {
   const o = $('#lf'), f = o ? o.value : '', foc = o && document.activeElement === o;
   const rows = logs.filter(l => (l.label + JSON.stringify(l.data)).toLowerCase().includes(f.toLowerCase())).slice(0, 150);
-  $('#view').innerHTML = `<div class="hd"><h2>Logs</h2><div class="row g"><input id="lf" style="width:220px;margin:0" placeholder="Filter traffic" value="${esc(f)}" oninput="vLogs()"><button class="ghost" onclick="logs=[];render()">Clear</button></div></div>${rows.map(l => `<details class="log ${l.dir}"><summary><span class="arrow">${l.dir === 'out' ? '→' : l.dir === 'in' ? '←' : '✕'}</span><b>${esc(l.label)}</b><span class="mut" style="margin-left:auto">${l.t}</span></summary><pre>${jhtml(l.data)}</pre></details>`).join('') || '<p class="mut">No traffic yet. Connect to a server to see JSON-RPC messages.</p>'}`;
+  $('#view').innerHTML = `<div class="hd"><h2>Logs</h2><div class="row g"><input id="lf" style="width:220px;margin:0" placeholder="Filter traffic" value="${esc(f)}" oninput="vLogs()"><button class="ghost" onclick="logs=[];render()">Clear</button></div></div>${rows.map(l => `<details class="log ${l.dir}" ${l.dir === 'err' ? 'open' : ''}><summary><span class="arrow">${l.dir === 'out' ? '→' : l.dir === 'in' ? '←' : '✕'}</span><b>${esc(l.label)}</b><span class="mut" style="margin-left:auto">${l.t}</span><button class="ghost sm cp" style="margin-left:0" onclick="event.preventDefault();event.stopPropagation();copyText(JSON.stringify(logs[${logs.indexOf(l)}].data,null,2))">Copy</button></summary><pre>${jhtml(l.data)}</pre></details>`).join('') || '<p class="mut">No traffic yet. Connect to a server to see JSON-RPC messages.</p>'}`;
   if (foc) { const n = $('#lf'); n.focus(); n.setSelectionRange(f.length, f.length); }
 }
 
@@ -1264,7 +1362,7 @@ async function runAll() {
 function cmpOut() {
   const o = $('#cout'); if (!o || !cmpRes) return;
   const ids = Object.keys(cmpRes.r), out = outliers(ids, cmpRes.r), same = !out.size;
-  o.innerHTML = `<p class="${same ? 'mut' : ''}" style="margin:12px 0 0">${ids.length < 2 ? '' : same ? 'All results are identical.' : '<b style="color:#f4b26a">Results differ</b> — outlying columns are outlined.'}</p><div class="cmp">${ids.map(i => { const x = cmpRes.r[i];
+  o.innerHTML = `<p class="${same ? 'mut' : ''}" style="margin:12px 0 0">${ids.length < 2 ? '' : same ? 'All results are identical.' : '<b style="color:var(--amber)">Results differ</b> — outlying columns are outlined.'}</p><div class="cmp">${ids.map(i => { const x = cmpRes.r[i];
     return `<div class="col ${x.kind !== 'ok' ? 'bad' : ''} ${out.has(i) ? 'diff' : ''}"><h4>${idHead(i)}<span class="tag ${x.kind === 'ok' ? '' : 'err'}">${x.kind}</span>${out.has(i) ? '<span class="tag warn2" style="margin-left:0">differs</span>' : ''}<span class="mut" style="margin-left:auto;font-weight:400">${x.ms} ms</span></h4><div class="box"><pre>${jhtml(x.text)}</pre></div></div>`; }).join('')}</div>`;
 }
 

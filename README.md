@@ -29,6 +29,15 @@ When you host it, deploy `servers.json` in the same folder as `index.html`.
 | **Token inspector** | Decodes the access token and shows its scopes, subject, expiry and any `act` or `azp` claims. For opaque tokens it shows the `scope` and `expires_in` from the token response. Refresh the token, change its scopes, or step up from here. See [Tokens, scopes and step-up](#tokens-scopes-and-step-up). |
 | **Logs** | Every request and response, with timing and a filter. Requests show the method, URL, headers and body, so you can see the `Authorization`, `Mcp-Session-Id` and `MCP-Protocol-Version` headers that were actually sent. The access token in request headers is shortened in the log (prefix, suffix and length). SSE events appear as they arrive. The most recent 150 matching entries are shown. |
 
+## Interface niceties
+
+- **Alt+1 … Alt+8** switch views (hover a sidebar item to see its number). Clicking the connection pill goes to Servers.
+- **Light and dark theme.** The **Auto / Light / Dark** switch at the bottom of the sidebar picks the theme. Auto follows your system and changes with it while the page is open. **Alt+T** cycles Auto, Light and Dark from anywhere. Your choice is remembered, it is applied before the page paints (no flash of the wrong theme), and **Reset servers** does not change it. Colors are CSS variables, so a new color belongs in both the `:root` and `:root[data-theme=light]` blocks.
+- **Ctrl/Cmd+Enter** runs the selected tool from any form field. Required parameters are checked first and highlighted inline.
+- Tool, resource and prompt results show a **Success/Error** chip, the call duration and a **Copy** button (copies the active tab).
+- **Connect** shows a spinner and a pulsing status dot while a server is connecting.
+- Error toasts stay longer and any toast closes on click. Failed log entries open by default and every log entry has a **Copy** button.
+
 ## Servers and authentication
 
 Each server has a name, an MCP endpoint URL, an auth mode and (for OAuth and client credentials) a scope string.
@@ -297,7 +306,7 @@ Two things are saved somewhere else:
 - A system agent's **client secret** is kept in `sessionStorage` (this tab only, key `mcplay_cc_<server id>`). It is removed by **Reset servers**, and it is never in `localStorage`.
 - A **signing key** (`private_key_jwt`) is kept in IndexedDB (database `mcplay_keys`) as a non-extractable key, so page scripts can sign with it but cannot read it back. It survives a reload, and is removed with the server, on a URL or auth mode change, and by **Reset servers**. Only the public JWK is ever shown.
 
-Compare scenarios you add are in `localStorage` under `mcplay_v1_scen`.
+Compare scenarios you add are in `localStorage` under `mcplay_v1_scen`. The theme choice is in `localStorage` under `mcplay_theme` (absent means Auto); it holds nothing sensitive and **Reset servers** leaves it alone.
 
 Use MCPlay as a development tool, not on a shared machine or with production credentials.
 
@@ -343,5 +352,5 @@ Use MCPlay as a development tool, not on a shared machine or with production cre
 
 Still one file, `index.html`. The script is split into labelled sections, in this order: server list and storage, shell, tokens, auth strategies, client credentials (system agents), signed key, MCP transport, OAuth debugger, views, compare, boot.
 
-- **Storage.** Everything saved in the browser goes through the `store` object (`load`, `save`, `clearAll`, and `store.pending` for OAuth state that survives the redirect). Nothing else calls `localStorage`.
+- **Storage.** Everything saved in the browser goes through the `store` object (`load`, `save`, `clearAll`, `store.pending` for OAuth state that survives the redirect, and `store.theme`). Nothing else calls `localStorage`, apart from the few lines in `<head>` that read the saved theme before the first paint.
 - **Auth modes.** Each mode is one entry in the `AUTH` registry, and the transport and connect flow call `authOf(s)` instead of checking `s.auth`. The hooks are documented in the comment above `AUTH`. A new mode is a new entry there, and it shows up in the server dialog and is accepted by `servers.json` automatically.
