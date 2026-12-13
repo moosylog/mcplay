@@ -7,7 +7,7 @@ for comparison: https://github.com/MCPJam/inspector (client_credentials modes in
 Scope: only `index.html`, `servers.json` and `README.md` change. The CRM server and admin UI (plan phases 0 to 2) are
 separate work. MCPlay was tested against the mock in `dev/`, not against the real CRM.
 
-Last updated: Dec 12, 2026, after phase 4. All phases are done.
+Last updated: Dec 13, 2026, after identity phase 2 (end of this file). The system-agent phases 1 to 4 are all done. Next: identity phase 3, prompt in `NEXT_PHASE_PROMPT.md`.
 
 ## Status
 
@@ -90,4 +90,30 @@ Open (not done, needs a decision or the real CRM):
 
 ## How to resume
 
-Upload `mcplay-main.zip` (the latest one; this file is also inside it) and the plan docx, and say which phase to do. `index.html` is one file; sections are labelled `/* ---------- ... ---------- */`. The new section is "client credentials (system agents)", right after the `AUTH` block.
+Upload the latest zip (this file is also inside it) and say which phase to do; for identity phases use `NEXT_PHASE_PROMPT.md`. `index.html` is one file; sections are labelled `/* ---------- ... ---------- */`. The new section is "client credentials (system agents)", right after the `AUTH` block.
+
+## 2026-07-28 and identity work (separate numbering from the system-agent phases above)
+
+| Phase | What | Status |
+| --- | --- | --- |
+| 1 | 2026-07-28 transport with fallback (`handshake()`), RFC 9207 `iss` check | **Shipped Dec 13, 2026.** Mock only (`dev/test_modern.py`); not tested against the real CRM |
+| 2 | JWT bearer grant: paste an ID-JAG, send it, inspect the token | **Done Dec 13, 2026**, 49/49 against the mock; not tested against the real CRM or a real IdP |
+| 3 | JWT signature verification in the inspector | Not started |
+
+Known 2026-07-28 gaps: see the protocol notes in `README.md`.
+
+### Identity phase 2: what was built
+
+- Checked against the Enterprise-Managed Authorization extension (revision 2026-07-28, stable) and ID-JAG draft **-06** (31 Oct 2026; the extension links -04). Server requirements are in the README.
+- `AUTH.id_jag`, section "user via enterprise IdP (ID-JAG)": `jags` / `jagBad` (memory only), `jagChecks`, `askJag`, `jagReady`, `pasteJag`, `scrub`.
+- `ccToken` now handles both grants and shares client authentication (`basic`, `post`, `private_key_jwt`, plus `none` for this mode).
+- `discover()`: for this mode an issuer mismatch is fatal (draft §9.5); warns if the jwt-bearer grant or the id-jag profile is not advertised; remembers the metadata `resource` as `prmResource`.
+- Extension capability declared for this mode only.
+- **Added beyond the scope list:** `protocol` per server (pin an MCP version), extra token request parameters, `none` client authentication, a third CRM entry in `servers.json` (`crm-enterprise-user`, no client ID yet).
+- Fixed in passing: **Get new token** in the inspector was disabled for signed-key system agents.
+- `dev/mock-crm.js` has the grant (no signature check); new `dev/test_id_jag.py`.
+
+Open:
+- The CRM does not accept this grant yet. Add MCPlay's client ID to the `crm-enterprise-user` entry (or type it on Connect).
+- Choices to confirm: warnings never block sending; a held, unexpired ID-JAG is re-sent to renew a token; Logs keep non-personal claims (no `sub`, no `email`).
+- DPoP-bound ID-JAGs (`jwt-dpop` grant) and mTLS binding are not supported.

@@ -1,6 +1,6 @@
 # MCPlay
 
-A browser-based playground for testing [Model Context Protocol](https://modelcontextprotocol.io) servers. Connect to a remote MCP server over streamable HTTP, browse its tools, resources and prompts, run them, and watch the raw JSON-RPC traffic. It includes a step-by-step OAuth 2.1 + PKCE debugger that follows the MCP authorization discovery flow, and a token inspector that shows what a token actually grants, with scope step-up and refresh-token support. It can also connect as a **system agent** (client credentials, with a secret or a signed key) and compare what a delegated user and a system agent are each allowed to do.
+A browser-based playground for testing [Model Context Protocol](https://modelcontextprotocol.io) servers. Connect to a remote MCP server over streamable HTTP, browse its tools, resources and prompts, run them, and watch the raw JSON-RPC traffic. It includes a step-by-step OAuth 2.1 + PKCE debugger that follows the MCP authorization discovery flow, and a token inspector that shows what a token actually grants, with scope step-up and refresh-token support. It can also connect as a **system agent** (client credentials, with a secret or a signed key) or as a **user via enterprise IdP** (a pasted ID-JAG), and compare what each identity is allowed to do.
 
 No build step, no dependencies. The app is a single file, `index.html`. The list of servers lives in `servers.json` next to it, so you can add servers without touching the source.
 
@@ -20,7 +20,7 @@ When you host it, deploy `servers.json` in the same folder as `index.html`.
 
 | View | What it does |
 | --- | --- |
-| **Servers** | One card per server, showing its connection status (with tool, resource and prompt counts when connected), endpoint, auth mode, scopes and token state (valid, expiring, expired, rejected). The card's main buttons are **Connect** or **Disconnect** and, for OAuth servers with a token, **Inspect token**. A short `description` from `servers.json` sits under the name, and a **Copy** button sits next to the endpoint URL, a system agent that cannot connect yet says what it needs (client ID, secret or signing key) under its name, and the badge top right says who acts: **User**, **System agent**, **Bearer** or **No auth**. The **⋯** menu holds **Edit**, **Add identity** (copies a server so you can authorize it with different scopes or a different client name), **Reset token** and **Delete**. **Connect all** and **Add server** are at the top, and the **⋯** menu there has **Reset servers**, which clears everything saved in the browser and reloads `servers.json`. |
+| **Servers** | One card per server, showing its connection status (with tool, resource and prompt counts when connected), endpoint, auth mode, scopes and token state (valid, expiring, expired, rejected). The card's main buttons are **Connect** or **Disconnect** and, for OAuth servers with a token, **Inspect token**. A short `description` from `servers.json` sits under the name, and a **Copy** button sits next to the endpoint URL, a system agent that cannot connect yet says what it needs (client ID, secret or signing key) under its name, and the badge top right says who acts: **User**, **User via IdP**, **System agent**, **Bearer** or **No auth**. The **⋯** menu holds **Edit**, **Add identity** (copies a server so you can authorize it with different scopes or a different client name), **Reset token** and **Delete**. **Connect all** and **Add server** are at the top, and the **⋯** menu there has **Reset servers**, which clears everything saved in the browser and reloads `servers.json`. |
 | **Tools** | Lists the server's tools in a scrolling list with search (every word must match; names, parameters and descriptions, name hits first), a prefix filter, A–Z sort and a match count. Press `/` to search, `↑`/`↓` to move, `Enter` to jump to the form, `Esc` to clear. Resources and Prompts work the same way, and paginated lists (`nextCursor`) are loaded in full. Builds an input form from each tool's `inputSchema` (strings, numbers, booleans, enums, and JSON for objects and arrays). Results show as a table when they are an array of objects, or as syntax-colored JSON, with a **Raw JSON** tab for the full response. If a call fails with a `401` or `403`, the re-authorize options appear under the output. |
 | **Resources** | Lists resources and reads them with `resources/read`. |
 | **Prompts** | Lists prompts, takes their arguments, and calls `prompts/get`. |
@@ -46,6 +46,7 @@ Each server has a name, an MCP endpoint URL, an auth mode and (for OAuth and cli
 | --- | --- |
 | `oauth` | Runs the OAuth flow below and sends the resulting access token as a bearer token. |
 | `client_credentials` | A **system agent**: authenticates as itself with a client ID and a secret you type in, gets a short-lived scoped token from the token endpoint, and sends it as a bearer token. No user, no redirect, no refresh token. See [System agents](#system-agents-client-credentials). |
+| `id_jag` | A **user via enterprise IdP**: you paste an ID-JAG, MCPlay redeems it with the JWT bearer grant. See [User via enterprise IdP](#user-via-enterprise-idp-id-jag). |
 | `bearer` | Sends the token you paste into the server's edit dialog. The token inspector can still decode it if it is a JWT. |
 | `none` | Sends no `Authorization` header. |
 
@@ -78,12 +79,13 @@ The servers MCPlay offers come from `servers.json`, which is read every time the
 | `name` | Yes, unless `id` is set | Display name. |
 | `description` | No | One or two sentences shown on the server card, clamped to 2 lines (160 characters max, longer text is cut). Also editable in the server dialog. A server already saved in the browser without a description picks it up from `servers.json`; once you edit it in the UI, your text wins. |
 | `id` | No | Stable identifier. If omitted, it is made from `name`. It is lowercased and anything other than letters, digits, `-` and `_` becomes `-`. If two entries end up with the same id, the first one is used. |
-| `auth` | No | `oauth`, `client_credentials`, `bearer` or `none`. Defaults to `oauth`. |
+| `auth` | No | `oauth`, `client_credentials`, `id_jag`, `bearer` or `none`. Defaults to `oauth`. |
 | `scopes` | No | Space-separated OAuth scopes. These are pre-checked in the scope picker when you connect. If empty, the `scope` from the server's `WWW-Authenticate` challenge is pre-checked when it has one. Your choice in the picker is saved back to the server, so it is the starting point next time. |
 | `clientName` | No | Name sent at client registration. Defaults to `MCPlay`. |
-| `clientId` | No | Leave empty for `oauth` (it is registered for you). For `client_credentials` it is the agent's client ID, for example `forecast-bot`. A client ID is not a secret. |
-| `clientAuth` | No | `client_credentials` only. `basic` (default, `client_secret_basic`: `Authorization: Basic`) or `post` (`client_secret_post`: secret in the request body). |
-| `authMethod` | No | `client_credentials` only. `secret` (default) or `jwt` (signed key, `private_key_jwt`). |
+| `clientId` | No | Leave empty for `oauth` (it is registered for you). For `client_credentials` it is the agent's client ID, for example `forecast-bot`; for `id_jag` it is MCPlay's client ID at the authorization server. A client ID is not a secret. |
+| `clientAuth` | No | `client_credentials` and `id_jag`. `basic` (default, `client_secret_basic`: `Authorization: Basic`) or `post` (`client_secret_post`: secret in the request body). |
+| `authMethod` | No | `client_credentials` and `id_jag`. `secret` (default), `jwt` (signed key, `private_key_jwt`) or, for `id_jag` only, `none`. |
+| `protocol` | No | MCP protocol version: `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`. Empty (default) means auto-detect. Also in the server dialog. |
 | `token` | No | Leave this empty. See [Storage and security](#storage-and-security). |
 
 There is no `secret` field. A client secret in `servers.json` would be ignored, and it would be public anyway.
@@ -185,6 +187,45 @@ Connect two or more identities. Each is labelled `delegated (user)` or `system a
 
 Choose **Signed key** as the credential. On Connect, generate an ES256 key pair (or import a private JWK), copy the public key and register it with the authorization server. The private key is stored non-extractable in IndexedDB and is deleted with the server, on URL or auth mode change, and by Reset servers. Each token request signs a new 60 second assertion whose `aud` is the issuer identifier ([RFC 10070](https://www.rfc-editor.org/rfc/rfc10070)). The OAuth debugger shows it and lets you override claims to see failures.
 
+### User via enterprise IdP (ID-JAG)
+
+A server with `auth: id_jag` connects as a **user whose access the company's identity provider decided**. There is no redirect and no consent screen. It follows the MCP [Enterprise-Managed Authorization](https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization) extension (revision 2026-07-28) and [draft-ietf-oauth-identity-assertion-authz-grant-06](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/) (31 October 2026; the extension still links to -04).
+
+MCPlay does **not** talk to your IdP. You get the ID-JAG elsewhere (token exchange at the IdP) and paste it.
+
+**Connecting.** **Connect** discovers the authorization server, asks for the client credentials (the client MCPlay is at *your* authorization server, not at the IdP), then opens the paste dialog. The dialog shows the `audience`, `resource` and `client_id` your IdP has to put in the grant, takes either the JWT or the whole token exchange response, and decodes it. It warns about:
+
+- `typ` other than `oauth-id-jag+jwt`, `alg: none`, or a missing required claim (`iss`, `sub`, `aud`, `client_id`, `jti`, `exp`, `iat`),
+- an expired or nearly expired grant, or `iat`/`nbf` in the future,
+- `aud` that is not exactly the authorization server's issuer,
+- `resource` that does not include this server's resource identifier (the value in the protected resource metadata, compared as an exact string),
+- `client_id` that differs from the one MCPlay authenticates as, and `cnf` (key binding, which MCPlay does not support).
+
+Warnings never block: the button becomes **Send anyway**, so you can check that the server refuses a bad grant. The signature is not verified.
+
+**The request** is `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion`, plus client authentication. There is no `resource` or `scope` parameter, both travel inside the ID-JAG. If your server wants more, the dialog has **Extra token request parameters**.
+
+**Client authentication** is chosen in the server dialog: `client_secret_basic`, `client_secret_post`, a signed key (`private_key_jwt`), or **None**. None sends only `client_id`. The draft requires the server to refuse that unless the ID-JAG is key bound, so use it as a negative test or for a server that accepts public clients.
+
+**Where the ID-JAG lives.** In memory only. It is never written to `localStorage` or `sessionStorage`, it is hidden in the Logs (which keep `iss`, `aud`, `client_id`, `resource`, `scope`, `jti` and `exp`), and a reload drops it. It is also forgotten when you delete the server, change its URL, auth mode or client ID in the server dialog, use **Forget ID-JAG**, or **Reset servers**. **Reset token** keeps it.
+
+**Renewal.** There is no refresh token (one sent by the server is ignored, with a log entry). While the grant is unexpired, MCPlay sends it again when the access token is about to expire or after a `401`. A server that accepts each `jti` only once answers `invalid_grant`; MCPlay then stops resending and the next **Connect** asks for a new one. **Paste ID-JAG…** (card menu or Token inspector) gets a new token at any time.
+
+**Elsewhere.** The Token inspector shows a Principal card with the user (`sub`) and IdP (`iss`) from the grant. The OAuth debugger has five steps: discover, client credentials, ID-JAG, request token, connect. Compare labels the identity `user via enterprise IdP`. MCPlay declares `io.modelcontextprotocol/enterprise-managed-authorization` in its capabilities for this mode only.
+
+#### What the authorization server must accept
+
+| Area | Requirement |
+| --- | --- |
+| Metadata | `issuer` identical to the value in `authorization_servers`; `grant_types_supported` with `urn:ietf:params:oauth:grant-type:jwt-bearer`; `authorization_grant_profiles_supported` with `urn:ietf:params:oauth:grant-profile:id-jag`. The protected resource metadata names the issuer and the exact `resource`. |
+| Request | `POST` form to the token endpoint: `grant_type` and `assertion`. |
+| Client | Authenticated as registered. Neither authentication nor a key-bound grant: `invalid_client`. |
+| ID-JAG | `typ` is `oauth-id-jag+jwt`; signature by a trusted IdP (keys from the issuer's `jwks_uri`; `RS256` required, `ES256` recommended); trusted `iss` (and `tenant` for a multi-tenant IdP); `aud` is your issuer, a string or a one-element array; `client_id` is the authenticated client; `exp` in the future; optionally single-use `jti`. |
+| Authorization | Every `resource` in the grant is one you govern, and the token is restricted to it. Grant the `scope` or a subset, by local policy. Resolve the user from `iss` + `sub` (`email` or `aud_sub` can help). |
+| Response | `access_token`, `token_type`, `expires_in`, `scope`. No refresh token. |
+| Errors | `invalid_grant` for a bad grant, `access_denied` for a user or client that is not allowed. |
+| Browser | MCPlay calls the token endpoint from a web page: CORS must allow its origin, `POST` and the `Authorization` header. |
+
 ## Tokens, scopes and step-up
 
 ### Choosing scopes at connect time
@@ -240,7 +281,7 @@ A 10 minute walk-through for showing that the same MCP server gives different an
 
 **Before you start.** Have the forecast-bot secret ready (many servers show a secret only once, when it is created or regenerated). Open MCPlay in a fresh tab, and use **⋯ → Reset servers** if you used it before.
 
-1. **Two identities, one server.** On **Servers** point out the two cards. Both use the same URL. One says `oauth`, the other `client_credentials` and `Secret: not entered`.
+1. **Identities, one server.** On **Servers** point out the first two cards (the third, `id_jag`, needs an authorization server that accepts ID-JAGs; see [User via enterprise IdP](#user-via-enterprise-idp-id-jag)). All use the same URL. One says `oauth`, the other `client_credentials` and `Secret: not entered`.
 2. **Delegated agent.** Press **Connect** on `CRM Demo`. In the scope picker leave `crm:deals.read` and `crm:deals.write` checked and press **Authorize**. Log in at the CRM as `<user>`. Say: the password went to the CRM, never to MCPlay.
 3. **Look at the token.** Open **Token inspector**. Show `sub` (the user), `scope`, and the `azp` and `act` rows. Say: this token is a person's authority, handed to an agent. Note the refresh token.
 4. **System agent.** Back on **Servers**, press **Connect** on `CRM: forecast-bot`. Enter the secret. Say: the client ID is not secret, the secret is, and whoever holds it is the agent.
@@ -274,6 +315,8 @@ Run this after a change to the auth code, against the real CRM (or the mock in `
 | 11 | **Copy** and **Replace** in the signing key dialog, the **Credential** switch in the server dialog, and **Delete key**. | by hand |
 | 12 | The delegated flow still works: connect, refresh, reset token, step-up. | by hand |
 | 13 | With the real CRM: the agent connects, `whoami_permissions` differs from the user's, and the CRM accepts `ES256` assertions with `aud` set to its issuer. | by hand |
+| 14 | ID-JAG: warnings in the paste dialog, the request carries only `grant_type` and `assertion`, the grant is not in storage or Logs, and it is in Compare. | `test_id_jag.py` |
+| 15 | ID-JAG with the real CRM and a real IdP: the token is issued, and a wrong signature is refused. | by hand |
 
 ### Automated checks (`dev/`)
 
@@ -285,6 +328,8 @@ python3 -m http.server 8080 &       # MCPlay on port 8080
 python3 dev/test_system_agent.py    # secret mode
 python3 dev/test_jwt.py             # signed key mode
 python3 dev/test_compare.py         # Compare and the scenario grid
+python3 dev/test_id_jag.py          # user via enterprise IdP, protocol version choice
+python3 dev/test_modern.py          # 2026-07-28 transport and the iss check
 ```
 
 Each script prints one `PASS` or `FAIL` line per check and a count at the end. Run `curl localhost:8787/_ctl/reset` between runs if you changed the mock's state by hand. See `dev/README.md` for the mock's test controls.
@@ -292,9 +337,11 @@ Each script prints one `PASS` or `FAIL` line per check and a count at the end. R
 ## Protocol notes
 
 - Transport: JSON-RPC 2.0 over streamable HTTP (`POST` to the endpoint). Both `application/json` and `text/event-stream` responses are handled. SSE responses are read as a stream, and each event is logged as it arrives.
-- Version negotiation: `initialize` offers `2025-11-25` and client info `mcplay 1.1.0`. MCPlay accepts the server's answer if it is one of `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05`, and otherwise stops with an error. The list is the `PROTO` constant in `index.html`.
-- Sends the negotiated version as the `MCP-Protocol-Version` header on every request after `initialize`.
-- Keeps the `Mcp-Session-Id` header from the server and sends it on later requests.
+- Version choice: the server dialog's **MCP protocol version** pins one revision. Pinning `2026-07-28` fails instead of falling back; pinning an older one skips `server/discover` and offers it in `initialize` (a different answer from the server is accepted if supported, and logged). Use **Add identity** to compare two versions of one server.
+- Version detection (on **Auto**): MCPlay first sends `server/discover` as a `2026-07-28` request. Such a server is used statelessly: no `initialize`, no session, `_meta` on every request, and the `Mcp-Method`, `Mcp-Name` and `Mcp-Param-*` headers.
+- Otherwise (including a CORS preflight failure) it falls back to `initialize`, offering `2025-11-25` and accepting `2025-11-25`, `2025-06-18`, `2025-03-26` or `2024-11-05` (the `PROTO` list). On these versions it sends `MCP-Protocol-Version` after `initialize` and keeps `Mcp-Session-Id`. Logs shows the `server/discover` attempt first.
+- OAuth: a returned `iss` must match the recorded issuer (RFC 9207), and a missing one is rejected if the server advertises support.
+- Not supported yet on `2026-07-28`: `input_required` results, hiding tools with invalid `x-mcp-header` annotations, `application_type` at client registration, and tying saved client IDs to their issuer.
 - Disconnecting ends the session with a `DELETE` to the endpoint. A `405` is logged and treated as fine, since servers may refuse client-initiated termination. Reloading the page does not send one.
 
 ## Storage and security
@@ -305,6 +352,8 @@ Two things are saved somewhere else:
 
 - A system agent's **client secret** is kept in `sessionStorage` (this tab only, key `mcplay_cc_<server id>`). It is removed by **Reset servers**, and it is never in `localStorage`.
 - A **signing key** (`private_key_jwt`) is kept in IndexedDB (database `mcplay_keys`) as a non-extractable key, so page scripts can sign with it but cannot read it back. It survives a reload, and is removed with the server, on a URL or auth mode change, and by **Reset servers**. Only the public JWK is ever shown.
+
+- An **ID-JAG** is kept in memory only. The access token it bought is saved like any other, together with the grant's `sub` and `iss` for display.
 
 Compare scenarios you add are in `localStorage` under `mcplay_v1_scen`. The theme choice is in `localStorage` under `mcplay_theme` (absent means Auto); it holds nothing sensitive and **Reset servers** leaves it alone.
 
@@ -318,7 +367,7 @@ Use MCPlay as a development tool, not on a shared machine or with production cre
 - **"Could not load servers.json".** The file is missing, isn't next to `index.html`, or isn't valid JSON. MCPlay still works with servers saved in the browser, and you can add servers by hand. The top-level value must be an object with a `servers` array (a bare array also works).
 - **A server I added to `servers.json` doesn't show up.** Check that it has a `url`, and that its `id` (or the id made from its `name`) isn't one you deleted earlier in this browser. Use **Reset servers** to bring back deleted ones.
 - **A change I made to an existing server in `servers.json` is ignored.** The browser has a saved copy of that server. Use **Reset servers**, or edit the server in the UI.
-- **Network or CORS errors.** The server must allow the page's origin, the methods `POST` and `DELETE`, and the `Authorization`, `Content-Type`, `Mcp-Session-Id` and `MCP-Protocol-Version` request headers. It must also expose `Mcp-Session-Id` in `Access-Control-Expose-Headers`, or sessions won't carry over between requests.
+- **Network or CORS errors.** The server must allow the page's origin, the methods `POST` and `DELETE`, and the `Authorization`, `Content-Type`, `Mcp-Session-Id` and `MCP-Protocol-Version` request headers. It must also expose `Mcp-Session-Id` in `Access-Control-Expose-Headers`, or sessions won't carry over between requests. A `2026-07-28` server must also allow `Mcp-Method`, `Mcp-Name` and any `Mcp-Param-*` headers.
 - **Discovery says the `WWW-Authenticate` header is absent, or a 403 doesn't say which scope is needed.** Either the server sent none, or it didn't list `WWW-Authenticate` in `Access-Control-Expose-Headers`, so the browser hides it. Discovery then falls back to the well-known paths, and the step-up button becomes **Choose scopes…**.
 - **The server returns 403 or 404 on `MCP-Protocol-Version`, or the preflight fails.** The server doesn't allow that header yet. Add it to `Access-Control-Allow-Headers`.
 - **"State mismatch".** The `state` returned by the server didn't match the one MCPlay sent. Start the flow again.
@@ -336,6 +385,10 @@ Use MCPlay as a development tool, not on a shared machine or with production cre
 - **Compare: a cell says `not listed`.** The identity's `tools/list` did not include that tool, but MCPlay called it anyway. A successful result means the server does not enforce what it advertises. A `403` means it does.
 - **Compare: the grid changed my data.** Grid calls are real calls. Use read-only scenarios, or put the write last.
 
+- **ID-JAG: `invalid_grant`.** The grant failed a check: signature, `aud`, `client_id`, `exp`, `typ`, `resource`, or a reused `jti`. Read `error_description` in the Logs, get a new ID-JAG and paste it.
+- **ID-JAG: `access_denied`.** The grant is fine but your server does not allow this user or client. A new ID-JAG will not help.
+- **ID-JAG: "metadata issuer … does not match …".** The authorization server metadata names a different issuer than the URL it was fetched for, so MCPlay will not send the grant there.
+
 ## Limitations
 
 - Refreshing needs the saved client ID and the server's token endpoint. Tokens are not revoked or introspected (RFC 7662), JWT signatures are not verified, and encrypted (JWE) tokens appear as opaque.
@@ -343,14 +396,15 @@ Use MCPlay as a development tool, not on a shared machine or with production cre
 - Client to server only. Server-initiated messages (notifications, sampling, elicitation) are shown in the log when they arrive on a response stream, but are not acted on.
 - No resumable SSE streams (`Last-Event-ID`) and no standalone `GET` stream.
 - Plain HTTP transport only. No stdio servers.
-- MCPlay does not declare the `io.modelcontextprotocol/oauth-client-credentials` capability in `initialize` (it sends empty capabilities, for every auth mode). A server that insists on that declaration would need it added.
-- A system agent's secret is typed again in every new tab. There is no vault.
+- MCPlay does not declare the `io.modelcontextprotocol/oauth-client-credentials` capability for system agents. A server that insists on that declaration would need it added.
+- A client secret is typed again in every new tab. There is no vault.
+- ID-JAG: no token exchange with an IdP, no signature verification, and no DPoP or mTLS key binding.
 - The scenario grid runs sequentially, so a large grid under many identities is slow, and there is no cancel button other than leaving the Compare view.
 - Only the server list can be set from `servers.json`. The redirect URI is set per browser in the OAuth debugger.
 
 ## Code layout
 
-Still one file, `index.html`. The script is split into labelled sections, in this order: server list and storage, shell, tokens, auth strategies, client credentials (system agents), signed key, MCP transport, OAuth debugger, views, compare, boot.
+Still one file, `index.html`. The script is split into labelled sections, in this order: server list and storage, shell, tokens, auth strategies, client credentials (system agents), signed key, user via enterprise IdP (ID-JAG), MCP transport, OAuth debugger, views, compare, boot.
 
 - **Storage.** Everything saved in the browser goes through the `store` object (`load`, `save`, `clearAll`, `store.pending` for OAuth state that survives the redirect, and `store.theme`). Nothing else calls `localStorage`, apart from the few lines in `<head>` that read the saved theme before the first paint.
 - **Auth modes.** Each mode is one entry in the `AUTH` registry, and the transport and connect flow call `authOf(s)` instead of checking `s.auth`. The hooks are documented in the comment above `AUTH`. A new mode is a new entry there, and it shows up in the server dialog and is accepted by `servers.json` automatically.

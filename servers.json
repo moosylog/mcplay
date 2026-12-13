@@ -16,6 +16,13 @@
       "auth": "client_credentials",
       "clientId": "forecast-bot",
       "scopes": "crm:deals.read crm:deals.write"
+    },
+    {
+      "id": "crm-enterprise-user",
+      "name": "CRM: Agent acting for a user via the enterprise IdP",
+      "description": "A user vouched for by the company IdP. Paste an ID-JAG to connect; there is no consent screen.",
+      "url": "https://crm-mcp-demo.moosylog.workers.dev/mcp",
+      "auth": "id_jag"
     }
   ],
   "scenarios": [

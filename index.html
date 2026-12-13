@@ -83,6 +83,8 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 .chk.v{flex-direction:column;gap:8px}.chk.v small{color:var(--mut)}#scl:empty::before{content:'No scopes advertised or configured. Add one below.';color:var(--mut)}
 .kv td:first-child{white-space:nowrap;color:var(--mut);width:1%;padding-right:22px;vertical-align:top}.kv pre{max-height:none;margin:4px 0 0}
 .warn button{margin-right:6px}.warn .mono{word-break:break-all}
+dialog.wide{width:min(620px,94vw)}dialog.wide pre{max-height:220px;overflow:auto}dialog.wide .kv{margin-bottom:12px}dialog.wide .kv td{overflow-wrap:anywhere}.warn ul{margin:6px 0 0;padding-left:18px;overflow-wrap:anywhere}
+.dfoot{position:sticky;bottom:-20px;margin:0 -20px -20px;padding:12px 20px;background:var(--panel);border-top:1px solid var(--line)}
 
 /* servers view */
 .srvs{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
@@ -227,7 +229,7 @@ const slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').re
 function clean(x) {
   const id = x && slug(x.id || x.name);
   if (!id || !x.url) return null;
-  return { id, name: String(x.name || id), description: String(x.description || '').trim().slice(0, 160), url: String(x.url), auth: Object.hasOwn(AUTH, x.auth) ? x.auth : 'oauth', scopes: String(x.scopes || ''), clientName: String(x.clientName || ''), clientId: String(x.clientId || ''), token: String(x.token || ''), authMethod: x.authMethod === 'jwt' ? 'jwt' : 'secret', clientAuth: x.clientAuth === 'post' ? 'post' : 'basic' };
+  return { id, name: String(x.name || id), description: String(x.description || '').trim().slice(0, 160), url: String(x.url), auth: Object.hasOwn(AUTH, x.auth) ? x.auth : 'oauth', scopes: String(x.scopes || ''), clientName: String(x.clientName || ''), clientId: String(x.clientId || ''), token: String(x.token || ''), authMethod: x.authMethod === 'jwt' ? 'jwt' : x.authMethod === 'none' && x.auth === 'id_jag' ? 'none' : 'secret', clientAuth: x.clientAuth === 'post' ? 'post' : 'basic', protocol: [MODERN, ...PROTO].includes(x.protocol) ? x.protocol : '' };
 }
 let SCEN = []; // preset Compare scenarios from servers.json
 async function loadDefaults() {
@@ -257,7 +259,7 @@ function init() {
 async function resetServers() {
   if (!confirm('Reset servers?\n\nThis clears everything saved in this browser (added or edited servers, tokens, signing keys, OAuth state) and reloads the list from ' + SERVERS_URL + '.')) return;
   Object.keys(live).forEach(k => { endSession(k); delete live[k]; }); sel = {}; steps = {}; cmpRes = gridRes = null;
-  [ccBad, ccErr].forEach(o => Object.keys(o).forEach(k => delete o[k]));
+  [ccBad, ccErr, jags, jagBad].forEach(o => Object.keys(o).forEach(k => delete o[k]));
   store.clearAll();
   await loadDefaults(); init(); render();
   toast(loadErr ? 'Cache cleared, but ' + SERVERS_URL + ' could not be loaded.' : 'Servers reset to ' + SERVERS_URL, loadErr ? 'err' : 'ok');
@@ -371,7 +373,7 @@ setInterval(() => {
 
 function storeTokens(s, d, via) {
   s.token = d.access_token;
-  if (d.refresh_token) s.refresh = d.refresh_token; else if (via === 'authorization_code' || via === 'client_credentials') s.refresh = '';
+  if (d.refresh_token) s.refresh = d.refresh_token; else if (via !== 'refresh_token') s.refresh = '';
   s.grant = { scope: d.scope ?? (via === 'refresh_token' ? s.grant?.scope : undefined), expires_in: d.expires_in, token_type: d.token_type, at: Date.now(), via, requested: s.requested || '' };
   const ei = Number(d.expires_in); s.exp = ei > 0 ? Date.now() + ei * 1000 : 0;
   s.expired = false; s.challenge = null;
@@ -422,13 +424,15 @@ function challengeBar(id) {
   const s = S.servers.find(x => x.id === id), c = s?.challenge; if (!c) return '';
   const need = splitSc(c.scope).filter(x => /^[\w:.\/@+-]+$/.test(x)), q = need.join(' ');
   const title = c.status === 401 ? `401${c.error ? ' ' + esc(c.error) : ''}: token rejected` : `403 ${esc(c.error || 'Forbidden')}`;
-  const sys = s.auth === 'client_credentials';
-  const acts = sys
+  const sys = s.auth === 'client_credentials', idp = isIdp(s);
+  const acts = idp
+    ? `${c.status === 401 && jagUsable(s) ? `<button onclick="doCC('${id}')">Get new token</button>` : ''}<button class="${c.status === 401 && jagUsable(s) ? 'ghost' : ''}" onclick="pasteJag('${id}')">Paste a new ID-JAG…</button>`
+    : sys
     ? (c.status === 401 ? `<button onclick="doCC('${id}')">Get new token</button>` : need.length ? `<button onclick="ccStepUp('${id}','${esc(q)}')">Request a token with ${esc(q)}</button>` : `<button onclick="edit('${id}')">Edit scopes…</button>`)
     : c.status === 401
     ? `${s.refresh ? `<button onclick="doRefresh('${id}')">Refresh token</button>` : ''}<button class="${s.refresh ? 'ghost' : ''}" onclick="reauth('${id}')">Re-authorize</button>`
     : need.length ? `<button onclick="stepUp('${id}','${esc(q)}')">Re-authorize with ${esc(q)}</button>` : `<button onclick="reauth('${id}')">Choose scopes…</button>`;
-  return `<div class="warn"><b>${title}</b> on <span class="mono">${esc(c.where)}</span> <span class="mut">(${rel(c.at)})</span>${c.desc ? `<div>${esc(c.desc)}</div>` : ''}${c.status === 403 ? (need.length ? `<div>The server asks for <b class="mono">${esc(q)}</b>.</div>` : '<div>The server did not say which scope it needs, or the browser could not read <code>WWW-Authenticate</code> (the server must send <code>Access-Control-Expose-Headers: WWW-Authenticate</code>).</div>') : ''}${sys && c.status === 403 ? '<div class="mut">A system agent only holds what its admin granted, so asking for a scope does not guarantee it.</div>' : ''}<div class="row g" style="margin-top:8px">${acts}<button class="ghost" onclick="dismissChallenge('${id}',this)">Dismiss</button></div></div>`;
+  return `<div class="warn"><b>${title}</b> on <span class="mono">${esc(c.where)}</span> <span class="mut">(${rel(c.at)})</span>${c.desc ? `<div>${esc(c.desc)}</div>` : ''}${c.status === 403 ? (need.length ? `<div>The server asks for <b class="mono">${esc(q)}</b>.</div>` : '<div>The server did not say which scope it needs, or the browser could not read <code>WWW-Authenticate</code> (the server must send <code>Access-Control-Expose-Headers: WWW-Authenticate</code>).</div>') : ''}${sys && c.status === 403 ? '<div class="mut">A system agent only holds what its admin granted, so asking for a scope does not guarantee it.</div>' : ''}${idp && c.status === 403 ? '<div class="mut">Scopes come from the ID-JAG, so your IdP has to issue one that includes them.</div>' : ''}<div class="row g" style="margin-top:8px">${acts}<button class="ghost" onclick="dismissChallenge('${id}',this)">Dismiss</button></div></div>`;
 }
 
 /* Scope picker (dialog). Resolves to a space-separated string, or null if cancelled. */
@@ -496,6 +500,8 @@ async function stepUp(id, needed) {
      rejectedMsg           toast text when connect fails with a 401
      canAutoConnect(s)     whether Connect all may connect this server without asking anything
      start(s, id)          what the Connect button does; default is to connect straight away */
+const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer', ID_JAG_PROFILE = 'urn:ietf:params:oauth:grant-profile:id-jag';
+const EMA = 'io.modelcontextprotocol/enterprise-managed-authorization';
 const AUTH = {
   oauth: {
     tracksChallenge: true,
@@ -531,6 +537,21 @@ const AUTH = {
       await connect(id);
     },
   },
+  id_jag: { // user via enterprise IdP: a pasted ID-JAG is redeemed with the JWT bearer grant; no redirect, no refresh token
+    tracksChallenge: true,
+    capabilities: { extensions: { [EMA]: {} } },
+    rejectedMsg: s => ccErr[s.id] ? 'token request refused: ' + ccMsg(s) : 'token rejected (401). See Logs.',
+    async prepare(s) { if (jagUsable(s) && hasCred(s) && !ccBad[s.id] && ccNeedsToken(s)) await ccToken(s, !s.token ? 'no token yet' : s.expired ? 'token was rejected earlier' : 'about to expire'); },
+    onUnauthorized: (s, why) => jagUsable(s) && hasCred(s) && !ccBad[s.id] ? ccToken(s, why) : false,
+    canAutoConnect: s => !ccNeedsToken(s) || !!(s.clientId && hasCred(s) && !ccBad[s.id] && jagUsable(s)),
+    async start(s, id) {
+      if (ccNeedsToken(s)) {
+        if (!await jagReady(s)) return;
+        if (!await ccToken(s, s.token ? 'on connect' : 'first token')) { render(); return toast(`${s.name}: token request failed: ${ccMsg(s)}`, 'err'); }
+      }
+      await connect(id);
+    },
+  },
   bearer: {},
   none: { sendsToken: false },
 };
@@ -551,8 +572,10 @@ const ccMsg = s => { const e = ccErr[s.id]; return !e ? 'no details (see Logs)' 
 const ccOver = {}, ccLast = {}; // claim overrides (debugger only) and the last decoded assertion, per server id
 const JWT_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', EC = { name: 'ECDSA', namedCurve: 'P-256' };
 const isJwt = s => s.authMethod === 'jwt';
-const hasCred = s => isJwt(s) ? !!store.key.all[s.id] : !!getSecret(s.id);
-const authName = s => isJwt(s) ? 'private_key_jwt' : CC_METHOD[ccMethod(s)];
+const isIdp = s => s?.auth === 'id_jag', usesClientAuth = s => s?.auth === 'client_credentials' || isIdp(s);
+const isPublic = s => isIdp(s) && s.authMethod === 'none'; // client_id only; the draft says a server must refuse this unless the ID-JAG is key bound
+const hasCred = s => isPublic(s) || (isJwt(s) ? !!store.key.all[s.id] : !!getSecret(s.id));
+const authName = s => isPublic(s) ? 'none' : isJwt(s) ? 'private_key_jwt' : CC_METHOD[ccMethod(s)];
 const enc64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64j = o => enc64u(new TextEncoder().encode(JSON.stringify(o)));
 function idb(mode, fn) {
@@ -598,7 +621,7 @@ function askKey(s, note, ok) {
     const fin = v => { if (done) return; done = true; d.onclose = null; if (d.open) d.close(); d.innerHTML = ''; res(v); };
     const draw = (err = '') => {
       const k = store.key.all[s.id];
-      d.innerHTML = `<h3>System agent signing key</h3><p class="mut" style="margin:0 0 12px"><b>${esc(s.name)}</b> signs a short-lived assertion with a private key kept in this browser. Register the public key with the server before you connect.</p>${note ? `<div class="warn">${esc(note)}</div>` : ''}${err ? `<div class="warn">${esc(err)}</div>` : ''}
+      d.innerHTML = `<h3>${isIdp(s) ? 'Client' : 'System agent'} signing key</h3><p class="mut" style="margin:0 0 12px"><b>${esc(s.name)}</b> signs a short-lived assertion with a private key kept in this browser. Register the public key with the server before you connect.</p>${note ? `<div class="warn">${esc(note)}</div>` : ''}${err ? `<div class="warn">${esc(err)}</div>` : ''}
       <label>Client ID<input id="ccid" class="mono" value="${esc(cid)}" autocomplete="off" spellcheck="false"></label>
       ${k ? `<label>Public key (JWK), kid ${esc(k.kid)}<textarea class="mono" rows="7" readonly>${esc(JSON.stringify(k.jwk, null, 2))}</textarea></label>` : '<p class="mut">No key yet.</p>'}
       <div class="row g">${k ? '<button type="button" class="ghost" id="kcopy">Copy public key</button>' : ''}<button type="button" class="ghost" id="kgen">${k ? 'Replace key' : 'Generate key'}</button></div>
@@ -618,40 +641,55 @@ function askKey(s, note, ok) {
   });
 }
 /* Single-flight per server (shares the `refreshing` map), so parallel calls do not each ask for a token.
+   Handles client_credentials and, for user via enterprise IdP, the JWT bearer grant; both authenticate the client the same way.
    Resolves true when a token was stored, false otherwise (ccErr says why). */
 function ccToken(s, why) {
   if (refreshing[s.id]) return refreshing[s.id];
   const p = (async () => {
+    const idp = isIdp(s), grant = idp ? 'jwt-bearer' : 'client_credentials', held = idp ? jags[s.id] : null, jag = held?.jag || '';
     try {
-      const jwt = isJwt(s), secret = jwt ? '' : getSecret(s.id), over = why === 'OAuth debugger' ? ccOver[s.id] : null;
+      const jwt = isJwt(s), pub = isPublic(s), secret = jwt || pub ? '' : getSecret(s.id), over = why === 'OAuth debugger' ? ccOver[s.id] : null;
       delete ccLast[s.id];
       if (!s.clientId) throw new Error('no client ID set for this server');
       if (!hasCred(s)) throw new Error(jwt ? 'no signing key for this server' : 'no secret held for this tab');
+      if (idp && !jag) throw new Error('no ID-JAG held. Paste one first');
       if (!s.meta?.token_endpoint) await discover(s);
-      const m = ccMethod(s), scope = s.scopes || '';
-      const f = new URLSearchParams({ grant_type: 'client_credentials', ...(s.resource ? { resource: s.resource } : {}), ...(scope ? { scope } : {}) });
-      const h = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, shownB = Object.fromEntries(f), shownH = { ...h };
-      if (jwt) {
+      const m = ccMethod(s), scope = idp ? '' : s.scopes || '';
+      // The ID-JAG grant has no resource or scope parameter: both travel inside the assertion. Extra parameters are only what the user typed.
+      const f = new URLSearchParams(idp ? { grant_type: JWT_BEARER, assertion: jag } : { grant_type: 'client_credentials', ...(s.resource ? { resource: s.resource } : {}), ...(scope ? { scope } : {}) });
+      if (idp) new URLSearchParams(held.extra).forEach((v, k) => { if (!/^(grant_type|assertion|client_id|client_secret|client_assertion|client_assertion_type)$/.test(k)) f.append(k, v); });
+      const h = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, shownH = { ...h };
+      const shownB = Object.fromEntries([...new Set(f.keys())].map(k => [k, f.getAll(k).length > 1 ? f.getAll(k) : f.get(k)]));
+      if (idp) shownB.assertion = `•••••• ID-JAG (${jag.length} chars, hidden)`;
+      if (pub) { f.set('client_id', s.clientId); shownB.client_id = s.clientId; }
+      else if (jwt) {
         if (!s.meta.issuer) throw new Error('the authorization server metadata has no issuer, which the assertion audience needs');
         const a = await assertion(s, over);
         f.set('client_assertion_type', JWT_TYPE); f.set('client_assertion', a);
         Object.assign(shownB, { client_assertion_type: JWT_TYPE, client_assertion: tokPrev(a) });
       } else if (m === 'post') { f.set('client_id', s.clientId); f.set('client_secret', secret); Object.assign(shownB, { client_id: s.clientId, client_secret: `•••••• (${secret.length} chars)` }); }
       else { h.Authorization = 'Basic ' + btoa(formEnc(s.clientId) + ':' + formEnc(secret)); shownH.Authorization = `Basic •••••• (${s.clientId}:secret, hidden)`; }
-      log('out', `${s.name} · POST token (client_credentials: ${why})`, { endpoint: s.meta.token_endpoint, client_authentication: authName(s), headers: shownH, body: shownB, ...(jwt ? { assertion_decoded: ccLast[s.id] } : {}) });
+      log('out', `${s.name} · POST token (${grant}: ${why})`, scrub({ endpoint: s.meta.token_endpoint, client_authentication: authName(s), headers: shownH, body: shownB, ...(jwt ? { assertion_decoded: ccLast[s.id] } : {}), ...(idp ? { id_jag_claims: jagSummary(jag) } : {}) }, jag));
       const r = await fetch(s.meta.token_endpoint, { method: 'POST', headers: h, body: f });
       const d = await r.json().catch(() => ({}));
-      log(r.ok ? 'in' : 'err', `${s.name} · client_credentials HTTP ${r.status}`, d.access_token ? { ...d, access_token: tokPrev(d.access_token) } : d);
+      // scrub() only what is shown: a server may echo the assertion back in an error, and the stored token must stay byte for byte
+      log(r.ok ? 'in' : 'err', `${s.name} · ${grant} HTTP ${r.status}`, scrub({ ...d, ...(d.access_token ? { access_token: tokPrev(d.access_token) } : {}), ...(d.refresh_token ? { refresh_token: tokPrev(d.refresh_token) } : {}) }, jag));
+      if (jag && d.access_token === jag) throw new Error('the server returned the ID-JAG itself as the access token. Not saved'); // saving it would persist the ID-JAG
       if (!r.ok || !d.access_token) {
-        ccErr[s.id] = { error: d.error || 'http_' + r.status, desc: d.error_description || '', status: r.status };
+        const shown = scrub(d, jag); ccErr[s.id] = { error: shown.error || 'http_' + r.status, desc: shown.error_description || '', status: r.status };
         if (!over && (d.error === 'invalid_client' || r.status === 401)) ccBad[s.id] = true;
+        else if (idp && (r.status === 400 || r.status === 403)) jagBad[s.id] = ccErr[s.id].error; // stop resending it on its own
         save(); refreshUI(); return false;
       }
-      s.requested = scope; storeTokens(s, d, 'client_credentials'); s.grant.method = authName(s);
-      delete ccBad[s.id]; delete ccErr[s.id]; save(); refreshUI(); return true;
+      if (idp && d.refresh_token) { log('err', s.name + ' · refresh_token ignored', 'The ID-JAG draft says the server SHOULD NOT issue a refresh token for this grant.'); delete d.refresh_token; }
+      const c = idp ? decodeJWT(jag)?.payload || {} : null;
+      s.requested = idp ? f.get('scope') || jwtScopes(c)?.join(' ') || '' : scope;
+      storeTokens(s, d, idp ? 'id_jag' : 'client_credentials'); s.grant.method = authName(s);
+      if (idp) s.grant.idp = { iss: c.iss, sub: c.sub }; // who the token is for; the ID-JAG itself is never saved
+      delete ccBad[s.id]; delete ccErr[s.id]; delete jagBad[s.id]; save(); refreshUI(); return true;
     } catch (e) {
       ccErr[s.id] = { error: 'request_failed', desc: e.message };
-      log('err', s.name + ' · client_credentials failed', e.message + (e instanceof TypeError ? ' (network or CORS: the token endpoint must allow this origin and the Authorization header)' : ''));
+      log('err', s.name + ` · ${grant} failed`, e.message + (e instanceof TypeError ? ' (network or CORS: the token endpoint must allow this origin and the Authorization header)' : ''));
       return false;
     }
   })();
@@ -661,17 +699,19 @@ function ccToken(s, why) {
 /* Credentials dialog. Resolves { clientId, secret }, or null if cancelled. */
 function askCreds(s, note = '', ok = 'Connect') {
   if (isJwt(s)) return askKey(s, note, ok);
-  const d = $('#dlg');
-  d.innerHTML = `<h3>System agent credentials</h3><p class="mut" style="margin:0 0 12px"><b>${esc(s.name)}</b> authenticates as itself with a client ID and secret. The secret is kept in this tab only (sessionStorage) and is never saved with the server. Real agents keep it in a vault.</p>${note ? `<div class="warn">${esc(note)}</div>` : ''}<div class="warn" id="ccerr" hidden>Enter both a client ID and a secret.</div>
+  const d = $('#dlg'), pub = isPublic(s);
+  const intro = isIdp(s) ? `MCPlay authenticates to the authorization server of <b>${esc(s.name)}</b> as this client. The user comes from the ID-JAG.${pub ? '' : ' The secret is kept in this tab only and is never saved with the server.'}`
+    : `<b>${esc(s.name)}</b> authenticates as itself with a client ID and secret. The secret is kept in this tab only (sessionStorage) and is never saved with the server. Real agents keep it in a vault.`;
+  d.innerHTML = `<h3>${isIdp(s) ? 'Client' : 'System agent'} credentials</h3><p class="mut" style="margin:0 0 12px">${intro}</p>${note ? `<div class="warn">${esc(note)}</div>` : ''}<div class="warn" id="ccerr" hidden>${pub ? 'Enter a client ID.' : 'Enter both a client ID and a secret.'}</div>
   <label>Client ID<input id="ccid" class="mono" value="${esc(s.clientId || '')}" autocomplete="off" spellcheck="false"></label>
-  <label>Client secret<input id="ccsec" class="mono" type="password" autocomplete="new-password" spellcheck="false"></label>
-  <div class="chk"><label><input type="checkbox" id="ccshow">Show secret</label></div>
+  <div ${pub ? 'hidden' : ''}><label>Client secret<input id="ccsec" class="mono" type="password" autocomplete="new-password" spellcheck="false"></label>
+  <div class="chk"><label><input type="checkbox" id="ccshow">Show secret</label></div></div>
   <div class="row g"><button id="ccok">${esc(ok)}</button><button type="button" class="ghost" id="ccno">Cancel</button></div>`;
   return new Promise(res => {
     let done = false;
     const fin = v => { if (done) return; done = true; d.onclose = null; if (d.open) d.close(); res(v); };
     d.onclose = () => fin(null);
-    const go = () => { const clientId = $('#ccid').value.trim(), secret = $('#ccsec').value; if (!clientId || !secret) { $('#ccerr').hidden = false; return; } fin({ clientId, secret }); };
+    const go = () => { const clientId = $('#ccid').value.trim(), secret = $('#ccsec').value; if (!clientId || (!secret && !pub)) { $('#ccerr').hidden = false; return; } fin({ clientId, secret }); };
     $('#ccok').onclick = go; $('#ccno').onclick = () => fin(null);
     $('#ccshow').onchange = e => { $('#ccsec').type = e.target.checked ? 'text' : 'password'; };
     d.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input[type=text],input[type=password],#ccid')) { e.preventDefault(); go(); } };
@@ -681,11 +721,11 @@ function askCreds(s, note = '', ok = 'Connect') {
 /* A different client ID is a different principal: its old token goes with the old secret. */
 function applyCreds(s, c) {
   if (c.clientId !== s.clientId) Object.assign(s, TOK0, { code: '' });
-  s.clientId = c.clientId; if (c.secret) setSecret(s.id, c.secret); delete ccBad[s.id]; delete ccErr[s.id]; save();
+  s.clientId = c.clientId; if (c.secret) setSecret(s.id, c.secret); delete ccBad[s.id]; delete ccErr[s.id]; delete jagBad[s.id]; save();
 }
 async function changeSecret(id) {
   const s = S.servers.find(x => x.id === id), c = await askCreds(s, '', 'Save'); if (!c) return;
-  applyCreds(s, c); render(); toast(isJwt(s) ? 'Saved' : 'Secret saved for this tab (not stored with the server).', 'ok');
+  applyCreds(s, c); render(); toast(isJwt(s) || isPublic(s) ? 'Saved' : 'Secret saved for this tab (not stored with the server).', 'ok');
 }
 function forgetIt(id) {
   if (isJwt(S.servers.find(x => x.id === id))) { if (!confirm('Delete the signing key? The registered public key will stop working.')) return; store.key.del(id); delete ccBad[id]; render(); return toast('Key deleted.'); }
@@ -693,12 +733,13 @@ function forgetIt(id) {
 function setClientId(v) {
   const s = srv(); v = v.trim(); if (v === s.clientId) return;
   s.clientId = v;
-  if (s.auth === 'client_credentials') { forgetSecret(s.id); delete ccBad[s.id]; Object.assign(s, TOK0); }
+  if (usesClientAuth(s)) { forgetSecret(s.id); forgetJag(s.id); delete ccBad[s.id]; Object.assign(s, TOK0); }
   save(); render();
 }
 async function doCC(id) {
   const s = S.servers.find(x => x.id === id);
   if (!hasCred(s)) return toast(isJwt(s) ? 'No signing key. Use Connect, or ⋯ Signing key.' : 'No secret held for this tab. Use Connect, or ⋯ Change secret.', 'err');
+  if (isIdp(s) && !jags[id]) return toast('No ID-JAG held. Paste one first.', 'err');
   delete ccBad[id];
   const ok = await ccToken(s, 'manual');
   toast(ok ? 'New token issued' : 'Token request failed: ' + ccMsg(s), ok ? 'ok' : 'err'); refreshUI();
@@ -710,9 +751,121 @@ async function ccStepUp(id, needed) {
   await doCC(id);
 }
 
+/* ---------- user via enterprise IdP (ID-JAG) ----------
+   MCP Enterprise-Managed Authorization, draft-ietf-oauth-identity-assertion-authz-grant. The user pastes an ID-JAG their IdP issued;
+   ccToken() redeems it. It is held in `jags` (memory only: never S, localStorage or sessionStorage) and is masked in Logs.
+   jagBad[id]: the server refused it, so do not resend it without the user asking. The signature is not verified here. */
+const jags = {}, jagBad = {}; // jags[id] = { jag, extra }
+const jagExp = id => { const e = decodeJWT(jags[id]?.jag)?.payload.exp; return typeof e === 'number' ? e * 1000 : 0; };
+const jagUsable = s => !!jags[s.id] && !jagBad[s.id] && !(jagExp(s.id) && jagExp(s.id) <= Date.now());
+const jagResource = s => s.prmResource || s.resource || canon(s.url); // the metadata value unchanged, when there is one
+const jagSummary = jag => { const c = decodeJWT(jag)?.payload; return c ? Object.fromEntries(['iss', 'aud', 'client_id', 'resource', 'scope', 'jti', 'exp'].filter(k => k in c).map(k => [k, c[k]])) : '(not a JWT)'; };
+function scrub(v, jag) {
+  if (!jag) return v;
+  let t = JSON.stringify(v);
+  [jag, ...jag.split('.').slice(1)].filter(x => x.length > 16).forEach(x => t = t.split(JSON.stringify(x).slice(1, -1)).join('••••••')); // the header alone is not secret
+  return JSON.parse(t);
+}
+/* Client-side checks only. Nothing here blocks sending: refusing a bad grant is the server's job, and testing that is a use of this tool.
+   Times are absolute so the list is stable between redraws. */
+function jagChecks(s, jag) {
+  const j = decodeJWT(jag), w = [], notes = [];
+  if (!j) return { j, notes, w: ['This is not a decodable JWT (three base64url parts).'] };
+  const h = j.header, c = j.payload, now = Date.now() / 1000, iss = s.meta?.issuer, res = jagResource(s);
+  const at = t => { const d = new Date(t * 1000); return isNaN(d) ? String(t) : d.toISOString(); }, noSlash = v => String(v).replace(/\/$/, '');
+  if (h.typ !== 'oauth-id-jag+jwt') w.push(`Header typ is ${h.typ ?? '(absent)'}, not oauth-id-jag+jwt. Is this an ID token or an access token?`);
+  if (!h.alg || h.alg === 'none') w.push('The JWT is not signed (alg none).');
+  const missing = ['iss', 'sub', 'aud', 'client_id', 'jti', 'exp', 'iat'].filter(k => c[k] === undefined || c[k] === '');
+  if (missing.length) w.push(`Missing required claim${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}.`);
+  if (typeof c.exp === 'number') { if (c.exp <= now) w.push(`Expired at ${at(c.exp)}.`); else if (c.exp - now < 30) w.push(`Expires at ${at(c.exp)}, under 30 seconds away.`); }
+  else if (c.exp !== undefined) w.push('exp is not a number.');
+  if (typeof c.iat === 'number' && c.iat > now + 60) w.push(`iat is in the future (${at(c.iat)}). Check the clocks.`);
+  if (typeof c.nbf === 'number' && c.nbf > now + 60) w.push(`Not valid before ${at(c.nbf)}.`);
+  if (c.aud !== undefined) {
+    const a = [].concat(c.aud);
+    if (!iss) notes.push('aud was not checked: the authorization server metadata has no issuer.');
+    else if (a.length !== 1 || a[0] !== iss) w.push(`Wrong aud: ${JSON.stringify(c.aud)}. It must be the issuer ${iss} and nothing else${a.length === 1 && noSlash(a[0]) === noSlash(iss) ? ' (they differ by a trailing slash, and the match is exact)' : ''}.`);
+  }
+  if (c.resource === undefined) notes.push(`No resource claim. It is optional, but the server may then use a default or refuse. This server is ${res}.`);
+  else {
+    const r = [].concat(c.resource);
+    if (!r.includes(res)) w.push(`Wrong resource: ${JSON.stringify(c.resource)}. This server is ${res}${r.some(x => noSlash(x) === noSlash(res)) ? ' (they differ by a trailing slash, and the match is exact)' : ''}.`);
+    else if (r.length > 1) notes.push('Several resources: the token may be valid for all of them.');
+  }
+  if (s.prmResource && canon(s.prmResource) !== canon(s.url)) w.push(`Protected resource metadata names ${s.prmResource}, not the URL MCPlay connects to. RFC 9728 says not to trust it.`);
+  if (c.client_id !== undefined && s.clientId && c.client_id !== s.clientId) w.push(`client_id is ${c.client_id}, but MCPlay authenticates as ${s.clientId}. The server must refuse that.`);
+  if (c.cnf !== undefined) w.push('The ID-JAG is key bound (cnf). MCPlay does not do DPoP or mTLS, so the server should refuse it.');
+  return { j, w, notes };
+}
+/* Paste dialog. Resolves { jag, extra }, or null if cancelled. */
+function askJag(s, note = '', ok = 'Send') {
+  const d = $('#dlg'), held = jags[s.id];
+  return new Promise(res => {
+    let done = false, shown = '';
+    const fin = v => { if (done) return; done = true; d.onclose = null; if (d.open) d.close(); d.innerHTML = ''; d.className = ''; res(v); };
+    const row = (k, v) => `<tr><td>${k}</td><td class="mono">${esc(v)}</td></tr>`;
+    d.className = 'wide';
+    d.innerHTML = `<h3>Paste an ID-JAG</h3><p class="mut" style="margin:0 0 10px">For <b>${esc(s.name)}</b>. Your IdP issues it through token exchange. MCPlay keeps it in memory only, so it is gone on reload.</p>${note ? `<div class="warn">${esc(note)}</div>` : ''}
+    <table class="kv"><tbody>${row('audience', s.meta?.issuer || '(metadata has no issuer)')}${row('resource', jagResource(s))}${row('client_id', s.clientId)}</tbody></table>
+    <label>ID-JAG (the JWT, or the whole token exchange response)<textarea id="jag" class="mono" rows="5" spellcheck="false" autocomplete="off"></textarea></label>
+    <div id="jinfo" aria-live="polite"></div>
+    <details style="margin-bottom:12px"><summary class="mut">Extra token request parameters</summary><label>Form encoded. The grant needs none; use this if your server asks for more.<input id="jx" class="mono" placeholder="scope=crm%3Adeals.read&amp;resource=…" autocomplete="off" spellcheck="false" value="${esc(held?.extra || '')}"></label></details>
+    <div class="row g dfoot"><button type="button" id="jok">${esc(ok)}</button><button type="button" class="ghost" id="jno">Cancel</button></div>`;
+    const read = () => { let t = $('#jag').value.trim(); if (t.startsWith('{')) { try { t = String(JSON.parse(t).access_token || t); } catch {} } return t.replace(/\s+/g, ''); };
+    const check = () => {
+      const t = read(), box = $('#jinfo'), btn = $('#jok');
+      btn.disabled = !t;
+      if (!t) { box.innerHTML = ''; btn.textContent = ok; return shown = ''; }
+      const r = jagChecks(s, t), exp = r.j?.payload.exp;
+      shown = r.w.join('\n'); btn.textContent = r.w.length ? ok + ' anyway' : ok;
+      box.innerHTML = (r.w.length ? `<div class="warn"><b>Check before sending</b><ul>${r.w.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<p><span class="chip ok">no problems found</span></p>')
+        + r.notes.map(x => `<p class="mut">${esc(x)}</p>`).join('')
+        + (r.j ? `<p class="mut" style="margin-bottom:4px">Decoded, signature not verified${typeof exp === 'number' && exp * 1000 > Date.now() ? '. Expires ' + rel(exp * 1000) : ''}.</p><div class="box" style="margin-bottom:12px"><pre>${jhtml({ header: r.j.header, claims: r.j.payload })}</pre></div>` : '');
+    };
+    $('#jag').value = held?.jag || ''; $('#jag').oninput = check; check();
+    // if the findings changed since they were drawn (it expired while the dialog was open), show them first
+    $('#jok').onclick = () => { const before = shown; check(); if (shown === before) fin({ jag: read(), extra: $('#jx').value.trim() }); };
+    $('#jno').onclick = () => fin(null);
+    // the close event of a dialog shown just before (credentials) is delivered late, when this one is already open
+    d.onclose = () => { if (!d.open) fin(null); }; d.onkeydown = null; d.showModal(); $('#jag').focus();
+  });
+}
+/* Everything needed before a jwt-bearer request: metadata, client credentials, an ID-JAG. `fresh` always opens the paste dialog. */
+async function jagReady(s, fresh) {
+  try { await discover(s); save(); } catch (e) { log('err', s.name + ' · discovery failed', e.message); toast(s.name + ': ' + e.message, 'err'); return false; }
+  if (!s.clientId || !hasCred(s) || ccBad[s.id]) {
+    const c = await askCreds(s, ccBad[s.id] ? 'The server rejected the client credentials. Enter them again.' : '', 'Continue');
+    if (!c) { toast('Cancelled.'); return false; }
+    applyCreds(s, c);
+  }
+  if (fresh || !jagUsable(s)) {
+    const p = await askJag(s, jagBad[s.id] ? `The server refused this ID-JAG (${jagBad[s.id]}). Paste a new one, or send it again.` : '');
+    if (!p) { toast('Cancelled.'); return false; }
+    jags[s.id] = p; delete jagBad[s.id]; render();
+  }
+  return true;
+}
+/* "Paste ID-JAG…": get a token and stay where you are, so it can be inspected. */
+async function pasteJag(id) {
+  const s = S.servers.find(x => x.id === id); S.active = id; save();
+  if (!await jagReady(s, true)) return;
+  const ok = await ccToken(s, 'pasted ID-JAG');
+  toast(ok ? 'Token issued. See the Token inspector.' : 'Token request failed: ' + ccMsg(s), ok ? 'ok' : 'err'); render();
+}
+function forgetJag(id) { delete jags[id]; delete jagBad[id]; }
+
 /* ---------- MCP transport (JSON-RPC over streamable HTTP) ---------- */
 // Newest first. initialize offers PROTO[0]; whatever the server answers is used if it is in this list.
 const PROTO = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+// Stateless revision: no initialize and no session; every request describes itself. Detected per server, see handshake().
+const MODERN = '2026-07-28', CLIENT = { name: 'mcplay', version: '1.2.0' }, MK = 'io.modelcontextprotocol/';
+const hval = v => /^[\x20-\x7e]*$/.test(v) && v === v.trim() && !/^=\?base64\?.*\?=$/.test(v) ? v : '=?base64?' + btoa(String.fromCharCode(...new TextEncoder().encode(v))) + '?=';
+function paramHdrs(schema, args, h) { // x-mcp-header: mirror the marked arguments into Mcp-Param-* headers
+  for (const [k, p] of Object.entries(schema?.properties || {})) {
+    const v = args?.[k]; if (v == null) continue;
+    if (p['x-mcp-header']) h['Mcp-Param-' + p['x-mcp-header']] = hval(String(v)); else paramHdrs(p, v, h);
+  }
+}
 const maskTok = v => /^Basic /i.test(v) ? 'Basic ••••••' : /^Bearer .{24,}/.test(v) ? v.slice(0, 16) + '…' + v.slice(-4) + ` (${v.length - 7} chars)` : v;
 const showH = h => Object.fromEntries(Object.entries(h).map(([k, v]) => [k, k === 'Authorization' ? maskTok(v) : v]));
 function hdrs(s, L, first) {
@@ -747,17 +900,24 @@ async function rpc(method, params, notify, id = S.active, retried) {
   const s = S.servers.find(x => x.id === id), L = live[id] || (live[id] = { id, sess: null });
   await authOf(s).prepare?.(s);
   const h = hdrs(s, L, method === 'initialize');
+  if (L.modern) {
+    h['Mcp-Method'] = method;
+    const name = params?.name ?? params?.uri; if (name != null) h['Mcp-Name'] = hval(name);
+    if (method === 'tools/call') paramHdrs(L.tools?.find(t => t.name === params.name)?.inputSchema, params.arguments, h);
+    params = { ...params, _meta: { [MK + 'protocolVersion']: MODERN, [MK + 'clientInfo']: CLIENT, [MK + 'clientCapabilities']: authOf(s).capabilities || {} } };
+  }
   const body = { jsonrpc: '2.0', method, ...(notify ? {} : { id: rpcId++ }), ...(params ? { params } : {}) };
   log('out', s.name + ' · ' + method, { request: 'POST ' + s.url, headers: showH(h), body });
   const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
   const r = await fetch(s.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
-  L.sess = r.headers.get('Mcp-Session-Id') || L.sess;
+  if (!L.modern) L.sess = r.headers.get('Mcp-Session-Id') || L.sess;
   if (notify) { if (!r.ok) log('err', `${s.name} · ${method} HTTP ${r.status}`, await r.text()); else r.body?.cancel().catch(() => {}); return; }
   if (!r.ok) {
     const txt = await r.text(), www = r.headers.get('WWW-Authenticate');
     log('err', `${s.name} · ${method} HTTP ${r.status}`, www ? { 'WWW-Authenticate': www, body: txt } : txt);
     if (r.status === 401 && !retried && await authOf(s).onUnauthorized?.(s, 'after 401')) return rpc(method, params, notify, id, true);
     const e = new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`); e.status = r.status; e.www = www;
+    try { e.rpc = JSON.parse(txt).error; } catch {}
     if (authOf(s).tracksChallenge && (r.status === 401 || r.status === 403)) authFailed(s, r.status, www, txt, method, params, e);
     throw e;
   }
@@ -766,7 +926,8 @@ async function rpc(method, params, notify, id = S.active, retried) {
     msg = await readSSE(r, body.id, m => log('in', `${s.name} · ${method} · SSE event${m.id === body.id && !m.method ? '' : ' (' + (m.method || 'other') + ')'} · ${ms()} ms`, m));
   else { msg = JSON.parse(await r.text()); log('in', `${s.name} · ${method} (${ms()} ms)`, msg); }
   if (!msg) throw new Error('Empty response');
-  if (msg.error) throw new Error(msg.error.message || JSON.stringify(msg.error));
+  if (msg.error) throw Object.assign(new Error(msg.error.message || JSON.stringify(msg.error)), { rpc: msg.error });
+  if (msg.result?.resultType === 'input_required') throw new Error('The server asked for more input (multi round-trip request), which MCPlay does not support yet.');
   return msg.result;
 }
 /* Ends the server-side session. Headers are built before the first await, so callers can
@@ -782,14 +943,37 @@ async function endSession(id) {
   } catch (e) { log('err', s.name + ' · DELETE session failed', e.message); }
 }
 
+/* On Auto, tries the stateless revision first. Anything that is not a recognisably modern answer means an older server,
+   including a network error: an old server's CORS preflight can reject the Mcp-Method header.
+   A pinned s.protocol skips detection: MODERN fails rather than falling back, an older one goes straight to initialize. */
+async function handshake(id) {
+  const L = live[id], s = S.servers.find(x => x.id === id), want = s.protocol || '', capabilities = authOf(s).capabilities || {};
+  if (!want || want === MODERN) {
+    Object.assign(L, { modern: true, ver: MODERN });
+    try {
+      const d = await rpc('server/discover', {}, false, id);
+      if (d?.supportedVersions?.includes(MODERN)) return { info: d._meta?.[MK + 'serverInfo'], caps: d.capabilities };
+      if (want) throw new Error(`The server does not list ${MODERN}. Set the MCP protocol version to Auto.`);
+    } catch (e) {
+      const code = e.rpc?.code;
+      if (want || e.status === 401 || e.status === 403 || code === -32020 || code === -32021 || (code === -32022 && !e.rpc.data?.supported?.some(v => PROTO.includes(v)))) throw e;
+    }
+  }
+  Object.assign(L, { modern: false, ver: undefined, sess: null });
+  if (!want) log('out', 'No ' + MODERN + ' support, using the initialize handshake', '');
+  const init = await rpc('initialize', { protocolVersion: want || PROTO[0], capabilities, clientInfo: CLIENT }, false, id);
+  if (!PROTO.includes(init.protocolVersion)) throw new Error(`Server answered protocol version ${init.protocolVersion}, which MCPlay does not support (${PROTO.join(', ')}).`);
+  if (want && init.protocolVersion !== want) log('err', `${s.name} · asked for MCP ${want}, the server chose ${init.protocolVersion}`, '');
+  L.ver = init.protocolVersion;
+  await rpc('notifications/initialized', {}, true, id);
+  return { info: init.serverInfo, caps: init.capabilities };
+}
+
 async function connect(id = S.active, quiet) {
   const s = S.servers.find(x => x.id === id); live[id] = { id, sess: null }; connecting[id] = 1; if (view === 'servers') render(); else nav();
   try {
-    const init = await rpc('initialize', { protocolVersion: PROTO[0], capabilities: {}, clientInfo: { name: 'mcplay', version: '1.1.0' } }, false, id);
-    if (!PROTO.includes(init.protocolVersion)) throw new Error(`Server answered protocol version ${init.protocolVersion}, which MCPlay does not support (${PROTO.join(', ')}).`);
-    live[id].ver = init.protocolVersion;
-    await rpc('notifications/initialized', {}, true, id);
-    const L = Object.assign(live[id], { info: init.serverInfo || {}, caps: init.capabilities || {}, tools: [], resources: [], prompts: [] });
+    const hs = await handshake(id);
+    const L = Object.assign(live[id], { info: hs.info || {}, caps: hs.caps || {}, tools: [], resources: [], prompts: [] });
     const partial = [];
     await Promise.all([['tools', 'tools/list'], ['resources', 'resources/list'], ['prompts', 'prompts/list']].map(async ([k, m]) => {
       if (k !== 'tools' && !L.caps[k]) return;
@@ -852,7 +1036,7 @@ async function discover(s) {
   let probe, ch = {};
   try {
     const h = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-    const body = { jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: PROTO[0], capabilities: {}, clientInfo: { name: 'mcplay', version: '1.1.0' } } };
+    const body = { jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: PROTO.includes(s.protocol) ? s.protocol : PROTO[0], capabilities: authOf(s).capabilities || {}, clientInfo: { name: 'mcplay', version: '1.1.0' } } };
     log('out', 'probe without token', { request: 'POST ' + s.url, headers: h, body });
     const r = await fetch(s.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
     const www = r.headers.get('WWW-Authenticate'); ch = parseWWW(www);
@@ -873,42 +1057,54 @@ async function discover(s) {
   let as = null, asUrl = null;
   for (const c of mc) { as = await getJSON(c, 'GET authorization-server metadata'); if (as) { asUrl = c; break; } }
   if (!as) as = { authorization_endpoint: base + '/authorize', token_endpoint: base + '/token', registration_endpoint: base + '/register', note: 'No metadata document found, using default paths.' };
-  if (s.auth === 'client_credentials') { // missing fields are only warnings: many servers omit them
-    const am = authName(s);
-    if (isJwt(s)) { // the issuer becomes the assertion audience, so it must be the one we asked for (RFC 8414 §3.3)
-      if (as.issuer !== issuer) throw new Error(`metadata issuer ${as.issuer || '(missing)'} does not match ${issuer}`);
+  const idp = isIdp(s);
+  if (usesClientAuth(s)) { // missing fields are only warnings: many servers omit them
+    const am = authName(s), gt = idp ? JWT_BEARER : 'client_credentials';
+    // the issuer becomes an assertion audience or is matched against the ID-JAG aud, so it must be the one we asked for (RFC 8414 §3.3)
+    if (isJwt(s) || (idp && as.issuer !== undefined)) { if (as.issuer !== issuer) throw new Error(`metadata issuer ${as.issuer || '(missing)'} does not match ${issuer}`); }
+    else if (idp) warn.push('The metadata has no issuer, so the ID-JAG aud claim cannot be checked.');
+    if (isJwt(s)) {
       const algs = as.token_endpoint_auth_signing_alg_values_supported;
       if (algs && !algs.includes('ES256')) warn.push('The server does not list ES256 for signed assertions.');
     }
-    if (as.grant_types_supported && !as.grant_types_supported.includes('client_credentials')) warn.push('grant_types_supported does not list client_credentials (it lists ' + as.grant_types_supported.join(', ') + '); the token request may be refused.');
+    if (as.grant_types_supported && !as.grant_types_supported.includes(gt)) warn.push(`grant_types_supported does not list ${gt} (it lists ${as.grant_types_supported.join(', ')}); the token request may be refused.`);
+    if (idp && !as.authorization_grant_profiles_supported?.includes(ID_JAG_PROFILE)) warn.push(`authorization_grant_profiles_supported does not list ${ID_JAG_PROFILE}, so the server does not advertise ID-JAG support.`);
     if (as.token_endpoint_auth_methods_supported && !as.token_endpoint_auth_methods_supported.includes(am)) warn.push(`token_endpoint_auth_methods_supported does not list ${am} (it lists ${as.token_endpoint_auth_methods_supported.join(', ')}).`);
   } else if (as.code_challenge_methods_supported && !as.code_challenge_methods_supported.includes('S256')) warn.push('Server does not list S256 in code_challenge_methods_supported; the MCP spec requires PKCE.');
-  s.resource = canon(s.url);
-  if (prm?.resource && canon(prm.resource) !== s.resource) warn.push(`Metadata names resource ${prm.resource}; sending ${s.resource} (the URL this client connects to).`);
+  s.resource = canon(s.url); s.prmResource = typeof prm?.resource === 'string' ? prm.resource : '';
+  if (prm?.resource && canon(prm.resource) !== s.resource) warn.push(idp ? `Metadata names resource ${prm.resource}, which is not the URL this client connects to (${s.resource}).` : `Metadata names resource ${prm.resource}; sending ${s.resource} (the URL this client connects to).`);
   s.meta = as; s.prmScopes = Array.isArray(prm?.scopes_supported) ? prm.scopes_supported : [];
-  return { probe, protected_resource: prm ? { url: prmUrl, ...prm } : 'not found; assuming the authorization server is ' + o, authorization_server: { issuer, metadata_url: asUrl, ...as }, resource_sent_as_RFC8707: s.resource, ...(warn.length ? { warnings: warn } : {}) };
+  return { probe, protected_resource: prm ? { url: prmUrl, ...prm } : 'not found; assuming the authorization server is ' + o, authorization_server: { issuer, metadata_url: asUrl, ...as }, ...(idp ? { resource_expected_in_ID_JAG: jagResource(s) } : { resource_sent_as_RFC8707: s.resource }), ...(warn.length ? { warnings: warn } : {}) };
 }
 const CC_STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414; checks grant and auth method'], ['Credentials', 'Client ID and the secret or signing key'], ['Request token', 'POST /token with secret or signed assertion, resource, scope'], ['Connect', 'initialize, then list tools']];
 const STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414'], ['Register client', 'Dynamic registration (reuses a saved client)'], ['Authorize', 'Redirect with PKCE (S256), state, resource'], ['Exchange code', 'POST /token with code_verifier, resource'], ['Connect', 'initialize, then list tools'], ['Refresh', 'grant_type=refresh_token (optional)']];
-/* System agent flow: no registration, no redirect. Steps are CC_STEPS. */
+const JAG_STEPS = [['Discover metadata', '401 challenge, RFC 9728, RFC 8414; checks grant, profile and auth method'], ['Client credentials', 'Client ID and how it authenticates'], ['ID-JAG', 'Paste it and check typ, aud, resource, expiry'], ['Request token', 'POST /token with the jwt-bearer grant'], ['Connect', 'initialize, then list tools']];
+/* System agent and enterprise IdP flows: no registration, no redirect. Steps are CC_STEPS or JAG_STEPS. */
 async function runCC(n, s) {
   steps[n] = { st: 'run' }; if (view === 'oauth') vOAuth();
   try {
-    let d;
-    if (n === 1) d = await discover(s);
-    else if (n === 2) {
+    let d; const kind = (isIdp(s) ? ['discover', 'creds', 'jag', 'token', 'connect'] : ['discover', 'creds', 'token', 'connect'])[n - 1];
+    if (kind === 'discover') d = await discover(s);
+    else if (kind === 'creds') {
       if (!s.clientId || !hasCred(s) || ccBad[s.id]) {
         const c = await askCreds(s, ccBad[s.id] ? 'The server rejected the credentials. Enter them again.' : '', 'Save');
         if (!c) throw new Error('Cancelled: no credentials entered.');
         applyCreds(s, c);
       }
-      d = { client_id: s.clientId, ...(isJwt(s) ? { public_jwk: store.key.all[s.id].jwk, private_key: 'non-extractable, in IndexedDB' } : { client_secret: `held in sessionStorage for this tab (${getSecret(s.id).length} characters), never saved with the server` }), client_authentication: authName(s), scopes_to_request: s.scopes || '(none)' };
-    } else if (n === 3) {
+      d = { client_id: s.clientId, ...(isPublic(s) ? {} : isJwt(s) ? { public_jwk: store.key.all[s.id].jwk, private_key: 'non-extractable, in IndexedDB' } : { client_secret: `held in sessionStorage for this tab (${getSecret(s.id).length} characters), never saved with the server` }), client_authentication: authName(s), ...(isIdp(s) ? {} : { scopes_to_request: s.scopes || '(none)' }) };
+    } else if (kind === 'jag') {
+      if (!s.meta || s.prmResource === undefined) await discover(s);
+      const p = await askJag(s, '', 'Use');
+      if (!p) throw new Error('Cancelled: no ID-JAG pasted.');
+      jags[s.id] = p; delete jagBad[s.id];
+      const r = jagChecks(s, p.jag);
+      d = { id_jag: 'held in memory, not shown', ...(r.j ? { header: r.j.header, claims: r.j.payload } : {}), ...(r.w.length ? { warnings: r.w } : {}), ...(r.notes.length ? { notes: r.notes } : {}) };
+    } else if (kind === 'token') {
       if (!await ccToken(s, 'OAuth debugger')) throw new Error(ccMsg(s));
       const g = s.grant || {};
-      d = { token_endpoint: s.meta?.token_endpoint, ...(isJwt(s) ? { assertion_sent: ccLast[s.id] } : {}), resource_sent_as_RFC8707: s.resource, access_token: tokPrev(s.token), token_type: g.token_type, expires_in: g.expires_in ?? '(not returned)', scope: g.scope ?? '(not returned)', refresh_token: '(none: a system agent authenticates again when the token expires)' };
+      d = { token_endpoint: s.meta?.token_endpoint, ...(isJwt(s) ? { assertion_sent: ccLast[s.id] } : {}), ...(isIdp(s) ? { grant_type: JWT_BEARER } : { resource_sent_as_RFC8707: s.resource }), access_token: tokPrev(s.token), token_type: g.token_type, expires_in: g.expires_in ?? '(not returned)', scope: g.scope ?? '(not returned)', refresh_token: isIdp(s) ? '(none expected: the ID-JAG is sent again, or a new one is pasted)' : '(none: a system agent authenticates again when the token expires)' };
     } else {
-      if (!s.token) throw new Error('No access token yet (step 3).');
+      if (!s.token) throw new Error('No access token yet.');
       if (!await connect(s.id)) throw new Error('See logs for details.');
       d = { server: live[s.id].info, protocolVersion: live[s.id].ver, capabilities: live[s.id].caps };
     }
@@ -921,7 +1117,7 @@ async function runCC(n, s) {
   }
 }
 async function runStep(n) {
-  const s = srv(); if (s.auth === 'client_credentials') return runCC(n, s);
+  const s = srv(); if (usesClientAuth(s)) return runCC(n, s);
   steps[n] = { st: 'run' }; if (view === 'oauth') vOAuth();
   try {
     let d;
@@ -949,7 +1145,7 @@ async function runStep(n) {
       const p = { response_type: 'code', client_id: s.clientId, redirect_uri: redirect(), scope: s.scopes || s.hintScope, resource: s.resource, state: st, code_challenge: await sha(v), code_challenge_method: 'S256' };
       Object.entries(p).forEach(([k, x]) => x && u.searchParams.set(k, x));
       s.requested = p.scope || '';
-      store.pending.set({ id: s.id, v, st });
+      store.pending.set({ id: s.id, v, st, iss: s.meta.issuer, needIss: !!s.meta.authorization_response_iss_parameter_supported });
       save(); location.href = u; return true;
     } else if (n === 4) {
       const p = store.pending.get() || {};
@@ -977,13 +1173,13 @@ async function runStep(n) {
     return false;
   }
 }
-function resetAuth() { const s = srv(), cc = s.auth === 'client_credentials'; endSession(s.id); Object.assign(s, TOK0, { ...(cc ? {} : { clientId: '' }), regKey: '', code: '', meta: null, resource: '', hintScope: '', prmScopes: undefined }); steps = {}; delete live[s.id]; delete ccBad[s.id]; delete ccErr[s.id]; store.pending.clear(); save(); render(); toast(cc ? 'Token and discovery state cleared (client ID and secret kept)' : 'OAuth state cleared'); }
+function resetAuth() { const s = srv(), cc = usesClientAuth(s); delete jagBad[s.id]; endSession(s.id); Object.assign(s, TOK0, { ...(cc ? {} : { clientId: '' }), regKey: '', code: '', meta: null, resource: '', prmResource: undefined, hintScope: '', prmScopes: undefined }); steps = {}; delete live[s.id]; delete ccBad[s.id]; delete ccErr[s.id]; store.pending.clear(); save(); render(); toast(cc ? 'Token and discovery state cleared (client ID and secret kept)' : 'OAuth state cleared'); }
 
 /* ---------- views ---------- */
-const AUTH_LABEL = { oauth: 'User', client_credentials: 'System agent', bearer: 'Bearer', none: 'No auth' };
+const AUTH_LABEL = { oauth: 'User', id_jag: 'User via IdP', client_credentials: 'System agent', bearer: 'Bearer', none: 'No auth' };
 const mi = (label, fn, cls = '', tip = '') => `<button type="button" class="${cls}" onclick="${fn}"${tip ? ` title="${esc(tip)}"` : ''}>${label}</button>`;
 function srvCard(s) {
-  const L = live[s.id], on = !!L?.info, oauth = s.auth === 'oauth', cc = s.auth === 'client_credentials', sc = splitSc(s.scopes), id = s.id;
+  const L = live[s.id], on = !!L?.info, oauth = s.auth === 'oauth', cc = s.auth === 'client_credentials', idp = isIdp(s), sc = splitSc(s.scopes), id = s.id;
   const counts = on ? ['tools', 'resources', 'prompts'].filter(k => L[k]?.length).map(k => `${L[k].length} ${L[k].length === 1 ? k.slice(0, -1) : k}`) : [];
   const rows = [];
   if (oauth) {
@@ -995,19 +1191,34 @@ function srvCard(s) {
     rows.push(['Client', `<span class="mono">${esc(s.clientId || '(not set)')}</span>`]);
     rows.push([isJwt(s) ? 'Key' : 'Secret', `<div class="row g"><span class="chip ${hasCred(s) ? 'ok' : ''}">${isJwt(s) ? (hasCred(s) ? 'signing key stored' : 'no signing key') : hasCred(s) ? 'held for this tab' : 'not entered'}</span></div>`]);
     rows.push(['Token', `<div class="row g">${stateTag(s)}<span class="chip">no refresh token</span></div>`]);
+  } else if (idp) {
+    rows.push(['Client', `<span class="mono">${esc(s.clientId || '(not set)')}</span>`]);
+    rows.push([isPublic(s) ? 'Auth' : isJwt(s) ? 'Key' : 'Secret', `<div class="row g"><span class="chip ${!isPublic(s) && hasCred(s) ? 'ok' : ''}">${isPublic(s) ? 'none (public client)' : isJwt(s) ? (hasCred(s) ? 'signing key stored' : 'no signing key') : hasCred(s) ? 'held for this tab' : 'not entered'}</span></div>`]);
+    rows.push(['ID-JAG', `<div class="row g">${jagTag(s)}</div>`]);
+    rows.push(['Token', `<div class="row g">${stateTag(s)}<span class="chip">no refresh token</span></div>`]);
   } else if (s.auth === 'bearer') rows.push(['Token', `<div class="row g"><span class="chip ${s.token ? 'ok' : ''}">${s.token ? 'bearer token set' : 'no token'}</span></div>`]);
   else rows.push(['Auth', '<span class="mut">No Authorization header is sent</span>']);
+  if (s.protocol) rows.push(['MCP', `<span class="mono">${esc(s.protocol)}</span>`]);
   const menu = [mi('Edit', `edit('${id}')`), mi('Add identity', `dup('${id}')`, '', 'Copy this server as a second connection with its own scopes and token')];
   if (cc) menu.push(mi(isJwt(s) ? 'Signing key…' : 'Change secret…', `changeSecret('${id}')`, '', 'Change the client ID or credential'), ...(hasCred(s) ? [mi(isJwt(s) ? 'Delete key' : 'Forget secret', `forgetIt('${id}')`, '', 'Remove the credential. The token stays until it expires.')] : []));
-  if ((oauth || cc) && (on || s.token)) menu.push(mi(on ? 'Disconnect &amp; reset token' : 'Reset token', `resetToken('${id}')`));
+  if (idp) {
+    menu.push(mi('Paste ID-JAG…', `pasteJag('${id}')`, '', 'Request a token with a new ID-JAG'), ...(jags[id] ? [mi('Forget ID-JAG', `forgetJag('${id}');render()`, '', 'Drop it from memory. The token stays until it expires.')] : []));
+    menu.push(mi(isPublic(s) ? 'Change client ID…' : isJwt(s) ? 'Signing key…' : 'Change secret…', `changeSecret('${id}')`, '', 'Change the client ID or credential'), ...(!isPublic(s) && hasCred(s) ? [mi(isJwt(s) ? 'Delete key' : 'Forget secret', `forgetIt('${id}')`, '', 'Remove the credential. The token stays until it expires.')] : []));
+  }
+  if ((oauth || cc || idp) && (on || s.token)) menu.push(mi(on ? 'Disconnect &amp; reset token' : 'Reset token', `resetToken('${id}')`));
   menu.push('<hr>', mi('Delete', `del('${id}')`, 'danger'));
   return `<div class="card srv ${on ? 'on' : ''}"><div class="srv-b">
-    <div class="srv-t"><i class="dot ${on ? 'ok' : connecting[id] ? 'busy' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (cc && !s.clientId ? 'Not connected · needs a client ID' : cc && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
+    <div class="srv-t"><i class="dot ${on ? 'ok' : connecting[id] ? 'busy' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (idp && !ccNeedsToken(s) ? 'Not connected' : (cc || idp) && !s.clientId ? 'Not connected · needs a client ID' : (cc || idp) && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : idp && !jagUsable(s) ? 'Not connected · needs an ID-JAG' : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
     ${s.description ? `<p class="srv-d" title="${esc(s.description)}">${esc(s.description)}</p>` : ''}
     <div class="urlr"><div class="url" title="${esc(s.url)}">${esc(s.url)}</div><button class="ghost sm" onclick="copyUrl('${id}')" title="Copy the endpoint URL" aria-label="Copy URL of ${esc(s.name)}">Copy</button></div>
     <div class="kvg">${rows.map(([k, v]) => `<span class="mut">${k}</span><div>${v}</div>`).join('')}</div></div>
-    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" ${connecting[id] ? 'disabled' : ''} onclick="${on ? `disc('${id}')` : `start('${id}')`}">${connecting[id] ? '<i class="spin"></i>Connecting…' : on ? 'Disconnect' : 'Connect'}</button>${(oauth || cc) && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
+    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" ${connecting[id] ? 'disabled' : ''} onclick="${on ? `disc('${id}')` : `start('${id}')`}">${connecting[id] ? '<i class="spin"></i>Connecting…' : on ? 'Disconnect' : 'Connect'}</button>${(oauth || cc || idp) && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
     <details class="menu"><summary aria-label="More actions for ${esc(s.name)}" title="More actions">&#8943;</summary><div class="pop">${menu.join('')}</div></details></div></div>`;
+}
+function jagTag(s) {
+  if (!jags[s.id]) return '<span class="chip">not pasted</span>';
+  const e = jagExp(s.id);
+  return jagBad[s.id] ? `<span class="chip err">refused (${esc(jagBad[s.id])})</span>` : e && e <= Date.now() ? '<span class="chip err">expired</span>' : `<span class="chip ok">held until reload${e ? ' · expires ' + rel(e) : ''}</span>`;
 }
 function copyUrl(id) { const s = S.servers.find(x => x.id === id); navigator.clipboard.writeText(s.url).then(() => toast('URL copied', 'ok'), () => toast('Could not copy. Select the URL in the Edit dialog instead.', 'err')); }
 function vServers() {
@@ -1022,12 +1233,14 @@ function edit(id) {
   <label>ID <span class="mut">${id ? '(fixed after creation: tokens, keys and logs are stored under it)' : '(letters, digits, - and _; filled in from the name until you edit it)'}</span><input name="id" class="mono" autocomplete="off" value="${esc(id || '')}" ${id ? 'readonly' : 'placeholder="crm-forecast-bot"'}></label>
   <label>Description <span class="mut">(shown on the card, max 2 lines)</span><input name="description" maxlength="160" placeholder="What is this server and what is it for?" value="${esc(s.description || '')}"></label>
   <label>MCP endpoint URL<input name="url" class="mono" type="url" value="${esc(s.url)}" required></label>
-  <label>Authentication<select name="auth" onchange="$('#ccf').hidden = this.value !== 'client_credentials'">${Object.keys(AUTH).map(a => `<option ${a === s.auth ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
-  <div id="ccf" ${s.auth === 'client_credentials' ? '' : 'hidden'}>
-    <label>Client ID (system agent)<input name="clientId" class="mono" placeholder="forecast-bot" autocomplete="off" value="${esc(s.clientId || '')}"></label>
-    <label>Credential<select name="authMethod" onchange="$('#cab').hidden = this.value === 'jwt'"><option value="secret">Client secret</option><option value="jwt" ${isJwt(s) ? 'selected' : ''}>Signed key (private_key_jwt)</option></select></label>
-    <div id="cab" ${isJwt(s) ? 'hidden' : ''}><label>Client authentication<select name="clientAuth"><option value="basic" ${s.clientAuth === 'post' ? '' : 'selected'}>client_secret_basic (Authorization: Basic)</option><option value="post" ${s.clientAuth === 'post' ? 'selected' : ''}>client_secret_post (secret in the body)</option></select></label></div>
+  <label>Authentication<select name="auth" onchange="authFields(this.value)">${Object.keys(AUTH).map(a => `<option ${a === s.auth ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+  <label>MCP protocol version<select name="protocol"><option value="">Auto (${MODERN}, else initialize)</option>${[MODERN, ...PROTO].map(v => `<option ${v === s.protocol ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+  <div id="ccf" ${usesClientAuth(s) ? '' : 'hidden'}>
+    <label>Client ID (at the authorization server)<input name="clientId" class="mono" placeholder="forecast-bot" autocomplete="off" value="${esc(s.clientId || '')}"></label>
+    <label>Credential<select name="authMethod" onchange="$('#cab').hidden = this.value !== 'secret'"><option value="secret">Client secret</option><option value="jwt" ${isJwt(s) ? 'selected' : ''}>Signed key (private_key_jwt)</option><option value="none" ${isPublic(s) ? 'selected' : ''} ${isIdp(s) ? '' : 'hidden disabled'}>None (public client, client_id only)</option></select></label>
+    <div id="cab" ${isJwt(s) || isPublic(s) ? 'hidden' : ''}><label>Client authentication<select name="clientAuth"><option value="basic" ${s.clientAuth === 'post' ? '' : 'selected'}>client_secret_basic (Authorization: Basic)</option><option value="post" ${s.clientAuth === 'post' ? 'selected' : ''}>client_secret_post (secret in the body)</option></select></label></div>
     <p class="mut" style="margin:0 0 10px">The secret or key is not stored with the server. MCPlay asks for it when you connect.</p>
+    <p class="mut" id="idpn" style="margin:0 0 10px" ${isIdp(s) ? '' : 'hidden'}>User via enterprise IdP: you paste an ID-JAG on Connect. Its claims set the user and scopes, so the Scopes field is not sent.</p>
   </div>
   <label>Scopes<input name="scopes" class="mono" value="${esc(s.scopes || '')}"></label>
   <label>Client name (sent at registration, e.g. “Agent”)<input name="clientName" class="mono" placeholder="MCPlay" value="${esc(s.clientName || '')}"></label>
@@ -1037,7 +1250,7 @@ function edit(id) {
   const slug = v => String(v || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^[-_]+|[-_]+$/g, '');
   if (!id) { const fn = $('#f [name=name]'), fi = $('#f [name=id]'); let hand = false; fi.oninput = () => { hand = fi.value !== ''; }; fn.oninput = () => { if (!hand) fi.value = slug(fn.value); }; }
   $('#f').onsubmit = e => {
-    const f = Object.fromEntries(new FormData(e.target)), cc = f.auth === 'client_credentials';
+    const f = Object.fromEntries(new FormData(e.target)), cc = usesClientAuth(f);
     const fail = m => { e.preventDefault(); const w = $('#ferr'); w.textContent = m; w.hidden = false; w.scrollIntoView({ block: 'nearest' }); };
     f.name = (f.name || '').trim();
     if (id) { delete f.id; f.name = f.name || id; }
@@ -1048,11 +1261,12 @@ function edit(id) {
       f.name = f.name || f.id;
     }
     if (cc) f.clientId = (f.clientId || '').trim(); else { delete f.clientId; delete f.clientAuth; delete f.authMethod; }
+    if (f.auth === 'client_credentials' && f.authMethod === 'none') f.authMethod = 'secret';
     if (id) {
       // a new URL or auth mode is a new connection; a new client ID is a new principal. Either way the old secret and token go.
-      if (f.url !== s.url || f.auth !== s.auth) { Object.assign(s, TOK0, { clientId: '', regKey: '', meta: null, resource: '', hintScope: '' }); forgetSecret(id); store.key.del(id); delete ccBad[id]; if (f.auth !== 'bearer') f.token = ''; }
+      if (f.url !== s.url || f.auth !== s.auth) { Object.assign(s, TOK0, { clientId: '', regKey: '', meta: null, resource: '', prmResource: undefined, hintScope: '' }); forgetJag(id); forgetSecret(id); store.key.del(id); delete ccBad[id]; if (f.auth !== 'bearer') f.token = ''; }
       else if (cc && f.authMethod !== s.authMethod) { Object.assign(s, TOK0, { meta: null }); delete ccBad[id]; f.token = ''; }
-      else if (cc && f.clientId !== s.clientId) { Object.assign(s, TOK0); forgetSecret(id); delete ccBad[id]; f.token = ''; }
+      else if (cc && f.clientId !== s.clientId) { Object.assign(s, TOK0); forgetJag(id); forgetSecret(id); delete ccBad[id]; f.token = ''; }
       if (f.token !== s.token) Object.assign(s, { refresh: '', exp: 0, grant: null, expired: false, challenge: null });
       Object.assign(s, f);
     }
@@ -1060,7 +1274,12 @@ function edit(id) {
     save(); render();
   };
 }
-function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); endSession(id); delete live[id]; forgetSecret(id); store.key.del(id); delete ccBad[id]; delete ccErr[id]; S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
+function authFields(v) {
+  const o = $('#f [name=authMethod] option[value=none]'), idp = v === 'id_jag';
+  $('#ccf').hidden = v !== 'client_credentials' && !idp; $('#idpn').hidden = !idp; o.hidden = o.disabled = !idp;
+  if (!idp && o.selected) { o.parentElement.value = 'secret'; $('#cab').hidden = false; }
+}
+function del(id) { if (S.servers.length < 2) return toast('Keep at least one server.', 'err'); endSession(id); delete live[id]; forgetSecret(id); store.key.del(id); delete ccBad[id]; delete ccErr[id]; forgetJag(id); S.servers = S.servers.filter(s => s.id !== id); if (DEFAULTS.some(d => d.id === id) && !S.deleted.includes(id)) S.deleted.push(id); S.active = S.servers[0].id; save(); render(); }
 
 /* ---------- tool / resource / prompt browser ---------- */
 const finds = {}; // search, prefix and sort per server and kind, kept while you move between views
@@ -1218,17 +1437,18 @@ function detail(kind) {
 }
 
 function vOAuth() {
-  const s = srv(), cc = s?.auth === 'client_credentials';
+  const s = srv(), cc = usesClientAuth(s), idp = isIdp(s);
   if (!s) return $('#view').innerHTML = `<div class="empty"><h2>No servers</h2><p>Add a server to use the OAuth debugger.</p><button onclick="go('servers')">Open servers</button></div>`;
   $('#view').innerHTML = `<div class="hd"><h2>OAuth debugger</h2><div class="row g"><button onclick="start('${s.id}')">Run full flow</button><button class="ghost" onclick="resetAuth()">Reset</button></div></div>
   <div class="card"><label>Server<select onchange="S.active=this.value;save();steps={};render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
   ${cc ? '' : `<label>Redirect URI<input class="mono" value="${esc(redirect())}" onchange="S.redirect=this.value.trim();save()"></label>`}
   <label>Client ID<input class="mono" value="${esc(s.clientId || '')}" onchange="setClientId(this.value)"></label>
   ${cc && isJwt(s) ? `<div class="row g"><button type="button" class="ghost" onclick="changeSecret('${s.id}')">Signing key</button><span class="mut">${store.key.all[s.id] ? 'kid ' + esc(store.key.all[s.id].kid) : 'no key yet'}</span></div><label>Assertion claim overrides (JSON, debugger only; null removes a claim)<input class="mono" placeholder='{"aud":"https://wrong.example"}' value="${esc(ccOver[s.id] ? JSON.stringify(ccOver[s.id]) : '')}" onchange="setOver(this.value)"></label>` : ''}
-  ${cc && !isJwt(s) ? `<label>Client secret (this tab only, never saved with the server)<input class="mono" type="password" autocomplete="new-password" placeholder="${getSecret(s.id) ? '•••••• held for this tab. Type to replace.' : 'not entered'}" onchange="if(this.value){setSecret(srv().id,this.value);delete ccBad[srv().id];toast('Secret saved for this tab','ok');vOAuth()}"></label>` : ''}
-  <label>Scopes (space-separated, sent in ${cc ? 'the token request' : 'step 3'})<input class="mono" value="${esc(s.scopes || '')}" onchange="srv().scopes=this.value.trim();save()"></label>
+  ${idp ? `<div class="row g" style="margin-bottom:10px">${jagTag(s)}${jags[s.id] ? `<button type="button" class="ghost" onclick="forgetJag('${s.id}');steps={};render()">Forget ID-JAG</button>` : ''}</div>` : ''}
+  ${cc && !isJwt(s) && !isPublic(s) ? `<label>Client secret (this tab only, never saved with the server)<input class="mono" type="password" autocomplete="new-password" placeholder="${getSecret(s.id) ? '•••••• held for this tab. Type to replace.' : 'not entered'}" onchange="if(this.value){setSecret(srv().id,this.value);delete ccBad[srv().id];toast('Secret saved for this tab','ok');vOAuth()}"></label>` : ''}
+  ${idp ? '' : `<label>Scopes (space-separated, sent in ${cc ? 'the token request' : 'step 3'})<input class="mono" value="${esc(s.scopes || '')}" onchange="srv().scopes=this.value.trim();save()"></label>`}
   ${cc ? '' : `<label>Authorization code (captured automatically, or paste one)<input class="mono" value="${esc(s.code || '')}" onchange="srv().code=this.value.trim();save()"></label>`}</div>
-  <div class="steps">${(cc ? CC_STEPS : STEPS).map(([t, d], i) => { const n = i + 1, x = steps[n] || {};
+  <div class="steps">${(idp ? JAG_STEPS : cc ? CC_STEPS : STEPS).map(([t, d], i) => { const n = i + 1, x = steps[n] || {};
     return `<details class="step ${x.st || ''}" ${x.d ? 'open' : ''}><summary><span class="num">${x.st === 'ok' ? '✓' : x.st === 'err' ? '!' : n}</span><b>${t}</b><span class="mut">${d}</span><button class="ghost sm" onclick="event.preventDefault();runStep(${n})">Run</button></summary>${x.d ? `<pre>${jhtml(x.d)}</pre>` : ''}</details>`; }).join('')}</div>`;
 }
 
@@ -1238,8 +1458,8 @@ function vToken() {
   const s = srv();
   if (!s) return $('#view').innerHTML = `<div class="empty"><h2>No servers</h2><p>Add a server to inspect its token.</p><button onclick="go('servers')">Open servers</button></div>`;
   const sel = `<select style="width:auto;margin:0" onchange="S.active=this.value;save();render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`;
-  const head = `<div class="hd"><h2>Token inspector</h2><div class="row g">${sel}${s.refresh ? `<button class="ghost" onclick="doRefresh('${s.id}')">Refresh token</button>` : ''}${s.auth === 'oauth' ? `<button class="ghost" onclick="reauth('${s.id}')">Change scopes…</button>` : ''}${s.auth === 'client_credentials' ? `<button class="ghost" onclick="doCC('${s.id}')" ${getSecret(s.id) ? '' : 'disabled'} title="Authenticate again with the secret held for this tab">Get new token</button>` : ''}${s.token ? `<button class="ghost" onclick="resetToken('${s.id}')">Reset token</button>` : ''}</div></div>`;
-  if (!s.token) return $('#view').innerHTML = head + challengeBar(s.id) + `<div class="empty"><h2>No token</h2><p>${s.auth === 'oauth' ? 'Connect this server to authorize and get one.' : s.auth === 'client_credentials' ? 'Connect to authenticate as this system agent and get one.' : s.auth === 'bearer' ? 'Paste a bearer token in the server settings.' : 'This server uses no authentication.'}</p>${s.auth === 'oauth' || s.auth === 'client_credentials' ? `<button onclick="start('${s.id}')">Connect</button>` : ''}</div>`;
+  const head = `<div class="hd"><h2>Token inspector</h2><div class="row g">${sel}${s.refresh ? `<button class="ghost" onclick="doRefresh('${s.id}')">Refresh token</button>` : ''}${s.auth === 'oauth' ? `<button class="ghost" onclick="reauth('${s.id}')">Change scopes…</button>` : ''}${s.auth === 'client_credentials' ? `<button class="ghost" onclick="doCC('${s.id}')" ${hasCred(s) ? '' : 'disabled'} title="Authenticate again with the secret held for this tab">Get new token</button>` : ''}${isIdp(s) ? `<button class="ghost" onclick="doCC('${s.id}')" ${jags[s.id] && hasCred(s) ? '' : 'disabled'} title="Send the held ID-JAG again">Get new token</button><button class="ghost" onclick="pasteJag('${s.id}')">Paste ID-JAG…</button>` : ''}${s.token ? `<button class="ghost" onclick="resetToken('${s.id}')">Reset token</button>` : ''}</div></div>`;
+  if (!s.token) return $('#view').innerHTML = head + challengeBar(s.id) + `<div class="empty"><h2>No token</h2><p>${s.auth === 'oauth' ? 'Connect this server to authorize and get one.' : s.auth === 'client_credentials' ? 'Connect to authenticate as this system agent and get one.' : isIdp(s) ? 'Paste an ID-JAG from your enterprise IdP to get one.' : s.auth === 'bearer' ? 'Paste a bearer token in the server settings.' : 'This server uses no authentication.'}</p>${s.auth === 'oauth' || usesClientAuth(s) ? `<button onclick="start('${s.id}')">Connect</button>` : ''}</div>`;
   const j = decodeJWT(s.token), P = j?.payload || {}, g = granted(s), e = expiry(s), gr = s.grant || {}, nr = s.grant ? '(not returned)' : '(unknown: no token response stored for this token)';
   const req = splitSc(s.requested), have = new Set(g.list), assumed = g.src.startsWith('assumed');
   const missing = req.filter(x => !have.has(x)), beyond = assumed || !req.length ? [] : g.list.filter(x => !req.includes(x));
@@ -1263,8 +1483,10 @@ function vToken() {
     <code class="mono">${esc(maskTok('Bearer ' + s.token))}</code>
     ${gr.at ? `<span class="mut">Received ${esc(new Date(gr.at).toISOString())} via ${esc(gr.via || 'token response')}.</span>` : ''}
     ${s.grant && !s.refresh && s.auth === 'oauth' ? '<span class="mut">No refresh_token came with this token. Some servers only issue one when the <code>offline_access</code> scope is requested.</span>' : ''}
-    ${s.grant && s.auth === 'client_credentials' ? '<span class="mut">A system agent gets no refresh token. When this token is about to expire or is rejected, MCPlay authenticates again with the secret and the Logs show why.</span>' : ''}</div>
+    ${s.grant && s.auth === 'client_credentials' ? '<span class="mut">A system agent gets no refresh token. When this token is about to expire or is rejected, MCPlay authenticates again with the secret and the Logs show why.</span>' : ''}
+    ${s.grant && isIdp(s) ? '<span class="mut">No refresh token with this grant. While the ID-JAG is held and unexpired, MCPlay sends it again when this token is about to expire or is rejected.</span>' : ''}</div>
   ${s.auth === 'client_credentials' ? `<div class="card" style="margin-top:12px"><h3>Principal</h3><table class="kv"><tbody>${kv('channel', 'mcp_system <span class="mut">(system agent, no human behind it)</span>')}${kv('client_id', `<span class="mono">${esc(s.clientId || '(not set)')}</span>`)}${kv('authentication', esc(gr.method || authName(s)) + ' <span class="mut">(auth method ' + esc(s.authMethod === 'jwt' ? 'jwt' : 'secret') + ')</span>')}${isJwt(s) ? kv('signing key', store.key.all[s.id] ? 'kid ' + esc(store.key.all[s.id].kid) : '<span class="mut">none</span>') : kv('secret', getSecret(s.id) ? 'held for this tab (sessionStorage)' : '<span class="mut">not held</span>')}</tbody></table><span class="mut">${isJwt(s) ? 'Whoever can sign with this key' : 'Whoever holds the secret'} is this agent. Its authority is what an admin granted it, nothing inherited from a user.</span></div>` : ''}
+  ${isIdp(s) ? `<div class="card" style="margin-top:12px"><h3>Principal</h3><table class="kv"><tbody>${kv('channel', 'user via enterprise IdP <span class="mut">(delegated by the IdP, no consent screen)</span>')}${kv('user (ID-JAG sub)', val(gr.idp?.sub))}${kv('IdP (ID-JAG iss)', val(gr.idp?.iss))}${kv('client_id', `<span class="mono">${esc(s.clientId || '(not set)')}</span>`)}${kv('authentication', esc(gr.method || authName(s)))}${kv('ID-JAG', jagTag(s))}</tbody></table><span class="mut">sub and iss are read from the ID-JAG that was sent, not from the access token. MCPlay has not verified them.</span></div>` : ''}
   <div class="card" style="margin-top:12px"><h3>${j ? 'Decoded JWT' : 'Opaque token'}</h3>${j ? '' : '<p class="mut" style="margin:0">Not a JWT, so there is nothing to decode. Showing what the token response said.</p>'}
     <table class="kv"><tbody>${rows.join('')}</tbody></table>
     ${j ? `<details><summary class="mut">All claims</summary><pre>${jhtml(P)}</pre></details><span class="mut">Decoded locally. The signature is not verified.</span>` : ''}</div>
@@ -1272,7 +1494,7 @@ function vToken() {
     <div><span class="mut">In the token${g.src ? ' · ' + esc(g.src) : ''}</span><div style="margin-top:6px">${g.src ? chips(g.list, 'ok') : '<span class="mut">(unknown: the token is opaque and no scope was recorded)</span>'}</div></div>
     ${missing.length ? `<div><span class="mut">Requested but not granted</span><div style="margin-top:6px">${chips(missing, 'err')}</div></div>` : ''}
     ${beyond.length ? `<div><span class="mut">Granted beyond the request</span><div style="margin-top:6px">${chips(beyond, 'w')}</div></div>` : ''}
-    ${req.length ? `<span class="mut">Last authorization request asked for <span class="mono">${esc(req.join(' '))}</span></span>` : ''}
+    ${req.length ? `<span class="mut">${isIdp(s) ? 'The ID-JAG or request named' : 'Last authorization request asked for'} <span class="mono">${esc(req.join(' '))}</span></span>` : ''}
     ${s.auth === 'oauth' ? `<div class="row g"><input id="stx" class="mono" placeholder="Scope to add, e.g. crm:admin" style="margin:0;flex:1;min-width:200px"><button onclick="stepUp('${s.id}', $('#stx').value)">Re-authorize with added scope</button></div>` : ''}</div>`;
 }
 
@@ -1286,7 +1508,7 @@ function vLogs() {
 /* ---------- compare: same tool call under several identities ---------- */
 const rtxt = r => (r?.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n') || JSON.stringify(r);
 let gridRes = null, gridBusy = false;
-const principal = id => { const s = S.servers.find(x => x.id === id); return !s ? '' : `<span class="who"><b>${s.auth === 'client_credentials' ? 'system agent' : s.auth === 'oauth' ? 'delegated (user)' : esc(s.auth)}</b>${s.clientId ? ' ' + esc(s.clientId) : ''}</span>`; };
+const principal = id => { const s = S.servers.find(x => x.id === id); return !s ? '' : `<span class="who"><b>${s.auth === 'client_credentials' ? 'system agent' : s.auth === 'oauth' ? 'delegated (user)' : isIdp(s) ? 'user via enterprise IdP' : esc(s.auth)}</b>${s.clientId ? ' ' + esc(s.clientId) : ''}${isIdp(s) && s.grant?.idp?.sub ? ' · sub ' + esc(s.grant.idp.sub) : ''}${new Set(liveIds().map(i => live[i].ver)).size > 1 && live[id] ? ' · MCP ' + esc(live[id].ver) : ''}</span>`; };
 const idHead = id => `<span>${esc(sname(id))}${principal(id)}</span>`;
 const picked = () => [...document.querySelectorAll('#cids input:checked')].map(x => x.value);
 const userScen = () => { try { const v = JSON.parse(localStorage.getItem(LS + '_scen')); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -1335,7 +1557,7 @@ function gridOut() {
 }
 function vCompare() {
   const ids = liveIds();
-  if (ids.length < 2) return $('#view').innerHTML = `<div class="empty"><h2>Connect two or more identities</h2><p>On the Servers view, use <b>Add identity</b> to copy a server with different scopes or client name, authorize each, then connect them. A system agent (client credentials) counts as an identity too.</p><button onclick="go('servers')">Open servers</button></div>`;
+  if (ids.length < 2) return $('#view').innerHTML = `<div class="empty"><h2>Connect two or more identities</h2><p>On the Servers view, use <b>Add identity</b> to copy a server with different scopes or client name, authorize each, then connect them. A system agent (client credentials) and a user via enterprise IdP (ID-JAG) count as identities too.</p><button onclick="go('servers')">Open servers</button></div>`;
   const names = [...new Set(ids.flatMap(i => live[i].tools.map(t => t.name)))].sort();
   if (!names.includes(cmpTool)) cmpTool = names[0] || '';
   const t = ids.map(i => live[i].tools.find(x => x.name === cmpTool)).find(Boolean), pr = t?.inputSchema?.properties || {}, rq = t?.inputSchema?.required || [];
@@ -1370,7 +1592,13 @@ function cmpOut() {
 (async function () {
   await loadDefaults(); await store.key.load(); init();
   const q = new URLSearchParams(location.search), p = store.pending.get();
-  if (q.get('error')) { view = 'oauth'; toast('Authorization error: ' + q.get('error'), 'err'); history.replaceState({}, '', location.pathname); }
+  const iss = q.get('iss'); // RFC 9207: the response must come from the authorization server we sent the user to
+  if (p && (q.get('code') || q.get('error')) && (iss === null ? p.needIss : p.iss && iss !== p.iss)) {
+    history.replaceState({}, '', location.pathname); store.pending.clear(); view = 'oauth';
+    log('err', 'Authorization response rejected (iss)', { expected: p.iss, received: iss });
+    toast('Issuer mismatch, authorization aborted.', 'err');
+  }
+  else if (q.get('error')) { view = 'oauth'; toast('Authorization error: ' + q.get('error'), 'err'); history.replaceState({}, '', location.pathname); }
   else if (q.get('code') && p) {
     history.replaceState({}, '', location.pathname);
     if (q.get('state') !== p.st) { toast('State mismatch, authorization aborted.', 'err'); }
