@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright
 M='http://localhost:8787'
 def ctl(path): return json.load(urllib.request.urlopen(M+'/_ctl/'+path))
 SERVERS={"servers":[{"id":"crm","name":"CRM Demo","url":M+"/mcp","auth":"oauth","scopes":"crm:deals.read"},
- {"id":"bot","name":"Bot","url":M+"/mcp","auth":"client_credentials","clientId":"pipeline-bot","scopes":"crm:deals.read crm:deals.write"}]}
+ {"id":"bot","name":"Bot","url":M+"/mcp","auth":"client_credentials","clientId":"forecast-bot","scopes":"crm:deals.read crm:deals.write"}]}
 res=[]
 def check(name, cond, info=''):
     res.append((name, bool(cond))); print(('PASS ' if cond else 'FAIL ')+name+(' | '+str(info) if (info and not cond) else ''))
@@ -17,7 +17,7 @@ with sync_playwright() as p:
     check('card shows Secret: not entered', 'not entered' in card().inner_text())
     # wrong secret
     card().get_by_role('button', name='Connect', exact=True).click()
-    pg.wait_for_selector('#ccsec'); check('client id prefilled from servers.json', pg.input_value('#ccid')=='pipeline-bot')
+    pg.wait_for_selector('#ccsec'); check('client id prefilled from servers.json', pg.input_value('#ccid')=='forecast-bot')
     pg.click('#ccok'); check('empty secret rejected inline', pg.is_visible('#ccerr'))
     pg.fill('#ccsec','wrong'); pg.click('#ccok'); pg.wait_for_timeout(600)
     check('wrong secret: not connected', 'Not connected' in card().inner_text())
@@ -37,14 +37,14 @@ with sync_playwright() as p:
     pg.evaluate("go('logs')"); lg=pg.inner_text('#view'); html=pg.inner_html('#view')
     allLogs=pg.evaluate("JSON.stringify(logs)")
     check('logs never contain secret', 'good-secret' not in allLogs and 'wrong' not in allLogs.replace('wrong credentials','') )
-    check('logs never contain base64 of creds', base64.b64encode(b'pipeline-bot:good-secret').decode() not in allLogs)
+    check('logs never contain base64 of creds', base64.b64encode(b'forecast-bot:good-secret').decode() not in allLogs)
     check('log shows masked Basic header', 'Basic ••••••' in allLogs)
     check('log shows token masked', 'mock_' in allLogs and not re.search(r'mock_[0-9a-f]{48}', allLogs))
     check('bearer in rpc logs masked', not re.search(r'Bearer mock_[0-9a-f]{40}', allLogs))
     # run tool
     n0=len(ctl('state')['reqs'])
     out=pg.evaluate("rpc('tools/call',{name:'whoami',arguments:{}}).then(r=>JSON.stringify(r))")
-    check('tool call works', 'pipeline-bot' in out, out)
+    check('tool call works', 'forecast-bot' in out, out)
     check('no extra token request while valid', len(ctl('state')['reqs'])==n0)
     # about to expire -> re-auth before next call
     pg.evaluate("(()=>{const s=S.servers.find(x=>x.id==='bot'); s.exp=Date.now()+10000;})()")
@@ -54,7 +54,7 @@ with sync_playwright() as p:
     # revoke -> 401 -> retry once
     ctl('revoke'); n1=len(ctl('state')['reqs'])
     out=pg.evaluate("rpc('tools/call',{name:'whoami',arguments:{}}).then(r=>JSON.stringify(r)).catch(e=>'ERR '+e.message)")
-    check('401 -> new token -> retry succeeds', 'pipeline-bot' in out and len(ctl('state')['reqs'])==n1+1, out)
+    check('401 -> new token -> retry succeeds', 'forecast-bot' in out and len(ctl('state')['reqs'])==n1+1, out)
     check('reason after 401 logged', 'after 401' in pg.evaluate("JSON.stringify(logs)"))
     # parallel calls single flight
     ctl('revoke'); n2=len(ctl('state')['reqs'])
@@ -65,7 +65,7 @@ with sync_playwright() as p:
     err=pg.evaluate("rpc('tools/call',{name:'admin_tool',arguments:{}}).then(()=>'ok').catch(e=>JSON.stringify({m:e.message,c:e.challenge}))")
     check('403 recorded with scope', 'crm:admin' in err and '403' in err, err)
     pg.evaluate("go('token')"); pg.wait_for_selector('text=Principal')
-    tt=pg.inner_text('#view'); check('inspector: principal card + client_secret_basic', 'mcp_system' in tt and 'client_secret_basic' in tt and 'pipeline-bot' in tt, tt[:300])
+    tt=pg.inner_text('#view'); check('inspector: principal card + client_secret_basic', 'mcp_system' in tt and 'client_secret_basic' in tt and 'forecast-bot' in tt, tt[:300])
     check('inspector: step-up button for system agent', 'Request a token with crm:admin' in tt)
     n3=len(ctl('state')['reqs'])
     pg.get_by_role('button', name='Request a token with crm:admin').click(); pg.wait_for_timeout(600)

@@ -10,7 +10,7 @@ function verifyJwt(jwt) {
     if (!jwk) return { why: 'unknown kid' };
     if (!crypto.verify('sha256', Buffer.from(h + '.' + c), { key: crypto.createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'))) return { why: 'signature' };
     if (C.aud !== BASE) return { why: 'aud' };
-    if (C.iss !== 'pipeline-bot' || C.sub !== C.iss) return { why: 'iss/sub' };
+    if (C.iss !== 'forecast-bot' || C.sub !== C.iss) return { why: 'iss/sub' };
     if (!(C.exp > now && C.exp < now + 300)) return { why: 'exp' };
     if (!C.jti || st.jtis.has(C.jti)) return { why: 'jti' };
     st.jtis.add(C.jti); return { id: C.iss };
@@ -39,9 +39,9 @@ http.createServer(async (req, res) => {
     else if (f.get('client_secret')) { id = f.get('client_id'); sec = f.get('client_secret'); how = 'post'; }
     let why = '';
     if (f.get('client_assertion_type') === 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer') { const v = verifyJwt(f.get('client_assertion')); how = 'jwt'; id = v.id; why = v.why || ''; sec = v.id ? st.secret : null; }
-    st.reqs.push({ why, how, id, grant: f.get('grant_type'), resource: f.get('resource'), scope: f.get('scope'), secretInBody: f.has('client_secret'), ok: id === 'pipeline-bot' && sec === st.secret });
+    st.reqs.push({ why, how, id, grant: f.get('grant_type'), resource: f.get('resource'), scope: f.get('scope'), secretInBody: f.has('client_secret'), ok: id === 'forecast-bot' && sec === st.secret });
     if (f.get('grant_type') !== 'client_credentials') return send(res, 400, { error: 'unsupported_grant_type' });
-    if (id !== 'pipeline-bot' || sec !== st.secret) return send(res, 401, { error: 'invalid_client', error_description: why || 'bad credentials' }, { 'WWW-Authenticate': 'Basic realm="token"' });
+    if (id !== 'forecast-bot' || sec !== st.secret) return send(res, 401, { error: 'invalid_client', error_description: why || 'bad credentials' }, { 'WWW-Authenticate': 'Basic realm="token"' });
     const allowed = ['crm:deals.read', 'crm:deals.write'], want = (f.get('scope') || '').split(' ').filter(Boolean), granted = want.filter(x => allowed.includes(x));
     if (want.length && !granted.length) return send(res, 400, { error: 'invalid_scope' });
     const tok = 'mock_' + crypto.randomBytes(24).toString('hex'); st.tokens.set(tok, { exp: Date.now() + st.ttl * 1000, scope: granted.join(' ') });
@@ -58,7 +58,7 @@ http.createServer(async (req, res) => {
     else if (m.method === 'tools/list') result = { tools: [{ name: 'whoami', description: 'who', inputSchema: { type: 'object', properties: {} } }, { name: 'admin_tool', description: 'needs admin', inputSchema: { type: 'object', properties: {} } }] };
     else if (m.method === 'tools/call') {
       if (m.params.name === 'admin_tool') return send(res, 403, { error: 'insufficient_scope' }, { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="crm:admin", resource_metadata="${BASE}/.well-known/oauth-protected-resource"` });
-      result = { content: [{ type: 'text', text: JSON.stringify({ agent: 'pipeline-bot', scope: tok.scope }) }] };
+      result = { content: [{ type: 'text', text: JSON.stringify({ agent: 'forecast-bot', scope: tok.scope }) }] };
     } else return send(res, 200, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'nope' } });
     return send(res, 200, { jsonrpc: '2.0', id: m.id, result }, { 'Mcp-Session-Id': 'sess1' });
   }

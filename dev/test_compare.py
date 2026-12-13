@@ -4,8 +4,8 @@ from playwright.sync_api import sync_playwright
 M='http://localhost:8787'
 def ctl(p): return json.load(urllib.request.urlopen(M+'/_ctl/'+p))
 SERVERS={"servers":[
- {"id":"a","name":"Agent A","url":M+"/mcp","auth":"client_credentials","clientId":"pipeline-bot","scopes":"crm:deals.read"},
- {"id":"b","name":"Agent B","url":M+"/mcp","auth":"client_credentials","clientId":"pipeline-bot","clientAuth":"post","scopes":"crm:deals.read crm:deals.write"}],
+ {"id":"a","name":"Agent A","url":M+"/mcp","auth":"client_credentials","clientId":"forecast-bot","scopes":"crm:deals.read"},
+ {"id":"b","name":"Agent B","url":M+"/mcp","auth":"client_credentials","clientId":"forecast-bot","clientAuth":"post","scopes":"crm:deals.read crm:deals.write"}],
  "scenarios":[{"name":"Who am I","tool":"whoami"},{"name":"Missing tool","tool":"whoami_permissions"}]}
 res=[]
 def check(n,c,info=''): res.append(bool(c)); print(('PASS ' if c else 'FAIL ')+n+(' | '+str(info) if (info and not c) else ''))
@@ -20,7 +20,7 @@ with sync_playwright() as p:
         pg.evaluate(f"setSecret('{i}','good-secret')"); pg.evaluate(f"connect('{i}')"); pg.wait_for_function(f"live['{i}']", timeout=5000)
     pg.evaluate("go('compare')"); pg.wait_for_selector('#cids')
     t=pg.inner_text('#view')
-    check('both identities labelled system agent + client id', t.count('system agent')>=2 and 'pipeline-bot' in t)
+    check('both identities labelled system agent + client id', t.count('system agent')>=2 and 'forecast-bot' in t)
     pg.evaluate("cmpTool='whoami'; vCompare()"); pg.click('#cgo'); pg.wait_for_selector('.cmp .col'); pg.wait_for_timeout(400)
     check('single run: two columns', pg.locator('.cmp .col').count()==2)
     check('single run: results differ (different scopes)', 'Results differ' in pg.inner_text('#cout') and pg.locator('.cmp .col.diff').count()>=1, pg.inner_text('#cout')[:200])

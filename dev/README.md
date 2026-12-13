@@ -2,7 +2,7 @@
 
 `mock-crm.js` is a dependency-free Node mock of the CRM: an MCP endpoint (tools `whoami` and `admin_tool`, the latter
 always answers `403 insufficient_scope` for `crm:admin`), OAuth metadata and a `client_credentials` token endpoint.
-It accepts Basic or POST client authentication (secret `good-secret` for client `pipeline-bot`) and `private_key_jwt`
+It accepts Basic or POST client authentication (secret `good-secret` for client `forecast-bot`) and `private_key_jwt`
 assertions (ES256, `kid` lookup, `aud` = its issuer, one-time `jti`). It sends CORS headers and has test controls:
 
 | Control | Effect |

@@ -3,7 +3,7 @@ import json, urllib.request, urllib.parse
 from playwright.sync_api import sync_playwright
 M='http://localhost:8787'
 def ctl(p): return json.load(urllib.request.urlopen(M+'/_ctl/'+p))
-SERVERS={"servers":[{"id":"bot","name":"Bot","url":M+"/mcp","auth":"client_credentials","authMethod":"jwt","clientId":"pipeline-bot","scopes":"crm:deals.read"}]}
+SERVERS={"servers":[{"id":"bot","name":"Bot","url":M+"/mcp","auth":"client_credentials","authMethod":"jwt","clientId":"forecast-bot","scopes":"crm:deals.read"}]}
 res=[]
 def check(n,c): res.append(bool(c)); print(('PASS ' if c else 'FAIL ')+n)
 ctl('reset')
