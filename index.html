@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0e0f12">
 <script>/* runs before first paint; the only place besides `store.theme` that reads the saved theme */
@@ -159,12 +159,63 @@ details.log.err{border-left:3px solid var(--err)}details.log.out{border-left:3px
 .seg button svg{flex:none}
 @media(prefers-reduced-motion:no-preference){:root.theming,:root.theming *,:root.theming *::before,:root.theming *::after{transition:background-color .2s,border-color .2s,color .2s,box-shadow .2s!important}}
 @media(max-width:800px){.seg{order:2;min-width:200px}}
+/* 2027 refresh + screen tiers. data-size is set by fit(): phone <=800, compact <1100, desktop <1800, wide */
+:root{--bg:#0a0b10;--panel:#14161f;--panel2:#1f2230;--line:#282c3b}
+:root[data-theme=light]{--bg:#f3f4fa;--panel:#fff;--panel2:#eaecf5;--line:#dde0ec}
+body{background:radial-gradient(1200px 600px at 75% -10%,color-mix(in srgb,var(--ac) 14%,transparent),transparent 70%) fixed,var(--bg);-webkit-font-smoothing:antialiased}
+.app{grid-template-columns:232px minmax(0,1fr);min-height:100dvh}
+aside{height:100dvh;gap:12px;overflow-y:auto}
+main,main:has(.browse){max-width:none;min-width:0;padding:24px clamp(16px,2.2vw,44px) 40px}
+h2{font-size:clamp(22px,1.6vw,30px);letter-spacing:-.025em}
+.card,.col,details.step,details.log{border-radius:18px}
+.item,input,select,textarea,.box{border-radius:12px}
+button{border-radius:99px}.pop button{border-radius:8px}
+.card{box-shadow:0 1px 2px var(--shadow)}
+nav a{border-radius:12px}nav a.on{background:color-mix(in srgb,var(--ac) 18%,transparent);box-shadow:none}
+.srvs{grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))}
+#palb{display:flex;justify-content:space-between;align-items:center}
+#screen{font-size:11.5px;text-align:center}
+#pal{width:min(600px,94vw);padding:10px;margin-top:12vh}#pal input{margin:0}
+#pal div{max-height:50vh;overflow:auto;margin-top:8px}
+#pal a{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;border-radius:10px;cursor:pointer}
+#pal a.on{background:var(--panel2)}
+:root:not([data-size=phone]) .lp{height:calc(100dvh - 96px)}
+:root:not([data-size=phone]) .browse #tp{height:calc(100dvh - 96px);max-height:none}
+.browse #out .box{max-height:calc(100dvh - 220px)}
+:root[data-size=desktop] #view[data-v=oauth],:root[data-size=wide] #view[data-v=oauth]{display:grid;grid-template-columns:minmax(340px,480px) minmax(0,1fr);gap:0 18px;align-items:start}
+#view[data-v=oauth]>.hd,#view[data-v=oauth]>.empty{grid-column:1/-1}#view[data-v=oauth] .steps{margin:0}
+#view[data-v=token]{columns:520px;column-gap:16px}
+#view[data-v=token]>.hd,#view[data-v=token]>.empty,#view[data-v=token]>.warn{column-span:all}
+#view[data-v=token]>.card{break-inside:avoid;margin:0 0 16px!important}
+:root[data-size=wide] .browse{grid-template-columns:400px minmax(0,1fr)}
+:root[data-size=wide] .browse #tp:has(>#out){display:grid;grid-template-columns:minmax(340px,2fr) minmax(0,3fr);grid-template-rows:repeat(4,auto) 1fr;gap:10px 24px;align-content:stretch}
+:root[data-size=wide] #tp>*{grid-column:1;min-width:0}
+:root[data-size=wide] #tp>#out{grid-column:2;grid-row:1/span 5;border-left:1px solid var(--line);padding-left:24px}
+:root[data-size=wide] #tp>#out:empty::before{content:'Results appear here.';color:var(--mut)}
+@media(min-width:2400px){body{font-size:16px}}
+:root[data-size=compact] .app{grid-template-columns:76px minmax(0,1fr)}
+:root[data-size=compact] :is(.brand,nav a,.pill,.seg button,#palb){font-size:0;justify-content:center}
+:root[data-size=compact] :is(.brand small,nav a em,nav a kbd,#palb kbd,#screen){display:none}
+:root[data-size=compact] nav a span{font-size:18px;width:auto}
+:root[data-size=compact] #palb::before{content:'\2315';font-size:18px}
+:root[data-size=compact] .seg{flex-direction:column}
+:root[data-size=phone] .app{grid-template-columns:minmax(0,1fr);align-content:start}
+:root[data-size=phone] aside{height:auto;overflow:visible;padding-top:calc(12px + env(safe-area-inset-top))}
+:root[data-size=phone] nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));overflow-x:auto}
+:root[data-size=phone] nav a{flex:1 0 68px;flex-direction:column;gap:0;font-size:10.5px;padding:5px 2px;white-space:nowrap;text-align:center}
+:root[data-size=phone] nav a span{font-size:18px}
+:root[data-size=phone] :is(nav a em,nav a kbd,#screen,#palb kbd){display:none}
+:root[data-size=phone] main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+:root[data-size=phone] #toast{left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));max-width:none}
+:root[data-size=phone] dialog:not(#pal){width:100%;max-width:100%;margin:auto 0 0;border-radius:22px 22px 0 0}
+@media(pointer:coarse){button,nav a,select,input:not([type=checkbox]){min-height:44px}}
 </style>
 </head>
 <body>
 <div class="app">
   <aside>
     <div class="brand"><span class="logo">&#9654;</span>MCPlay <small>demo</small></div>
+    <button type="button" class="ghost" id="palb" title="Search (Ctrl/Cmd+K)">Search<kbd>Ctrl K</kbd></button>
     <nav id="nav"></nav>
     <div class="pill" id="pill"></div>
     <div class="seg" id="theme" role="group" aria-label="Theme">
@@ -172,6 +223,7 @@ details.log.err{border-left:3px solid var(--err)}details.log.out{border-left:3px
       <button data-t="light" aria-pressed="false" title="Light theme (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/></svg>Light</button>
       <button data-t="dark" aria-pressed="false" title="Dark theme (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></svg>Dark</button>
     </div>
+    <div class="mut" id="screen" title="Detected window size and layout"></div>
   </aside>
   <main><div id="warn"></div><div id="view"></div></main>
 </div>
@@ -311,6 +363,7 @@ applyTheme();
 const go = v => { view = v; render(); };
 function render() {
   nav();
+  $('#view').dataset.v = view;
   const file = location.protocol === 'file:';
   $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/index.html</code>.</div>' : '')
     + (loadErr && !file ? `<div class="warn">Could not load <code>${esc(new URL(SERVERS_URL, location.href).href)}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
@@ -1587,6 +1640,45 @@ function cmpOut() {
   o.innerHTML = `<p class="${same ? 'mut' : ''}" style="margin:12px 0 0">${ids.length < 2 ? '' : same ? 'All results are identical.' : '<b style="color:var(--amber)">Results differ</b> — outlying columns are outlined.'}</p><div class="cmp">${ids.map(i => { const x = cmpRes.r[i];
     return `<div class="col ${x.kind !== 'ok' ? 'bad' : ''} ${out.has(i) ? 'diff' : ''}"><h4>${idHead(i)}<span class="tag ${x.kind === 'ok' ? '' : 'err'}">${x.kind}</span>${out.has(i) ? '<span class="tag warn2" style="margin-left:0">differs</span>' : ''}<span class="mut" style="margin-left:auto;font-weight:400">${x.ms} ms</span></h4><div class="box"><pre>${jhtml(x.text)}</pre></div></div>`; }).join('')}</div>`;
 }
+
+/* ---------- screen detection: picks the layout tier, follows resize, rotation, zoom and monitor moves ---------- */
+function fit() {
+  const w = innerWidth, size = w <= 800 ? 'phone' : w < 1100 ? 'compact' : w < 1800 ? 'desktop' : 'wide';
+  document.documentElement.dataset.size = size;
+  $('#screen').textContent = `${w} × ${innerHeight} · ${size}`;
+}
+addEventListener('resize', fit); fit();
+
+/* ---------- quick search (Ctrl/Cmd+K): views, servers, tools, themes ---------- */
+function palette() {
+  if ($('#pal') || $('#dlg').open) return;
+  const items = [
+    ...NAV.map(([k, , l]) => [l, 'View', () => go(k)]),
+    ...S.servers.map(s => [s.name, live[s.id]?.info ? 'Switch server' : 'Connect', () => { if (!live[s.id]?.info) return start(s.id); S.active = s.id; save(); render(); }]),
+    ...(cur()?.tools || []).map((t, i) => [t.name, 'Tool', () => { Object.assign(find('tools'), { q: '', g: '' }); go('tools'); choose('tools', i); }]),
+    ...THEMES.map(([k, l]) => [l + ' theme', 'Appearance', () => setTheme(k)]),
+  ];
+  const d = document.createElement('dialog'); d.id = 'pal';
+  d.innerHTML = '<input aria-label="Search views, servers and tools" placeholder="Go to a view, server or tool" autocomplete="off"><div></div>';
+  document.body.append(d);
+  const q = d.querySelector('input'), box = d.querySelector('div'); let m = items, n = 0;
+  const draw = () => {
+    box.innerHTML = m.map(([l, t], i) => `<a data-i="${i}" class="${i === n ? 'on' : ''}"><b>${esc(l)}</b><span class="mut">${t}</span></a>`).join('') || '<p class="mut">No matches. Try another word.</p>';
+    box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  const pick = i => { const x = m[i]; if (x) { d.close(); d.remove(); x[2](); } };
+  q.oninput = () => { const t = q.value.toLowerCase().split(/\s+/); m = items.filter(([l, k]) => t.every(w => (l + ' ' + k).toLowerCase().includes(w))); n = 0; draw(); };
+  q.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); pick(n); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); n = Math.max(0, Math.min(m.length - 1, n + (e.key === 'ArrowDown' ? 1 : -1))); draw(); }
+  };
+  box.onclick = e => { const a = e.target.closest('a'); if (a) pick(+a.dataset.i); };
+  d.onclick = e => { if (e.target === d) d.close(); };
+  d.onclose = () => d.remove();
+  draw(); d.showModal();
+}
+$('#palb').onclick = palette;
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); } });
 
 /* ---------- boot: handle OAuth redirect back ---------- */
 (async function () {

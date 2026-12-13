@@ -31,6 +31,8 @@ When you host it, deploy `servers.json` in the same folder as `index.html`.
 
 ## Interface niceties
 
+- **Ctrl/Cmd+K** searches views, servers, tools and themes.
+- **Screen-aware layout.** The window width picks phone (bottom tab bar), compact (icon rail), desktop or wide (1800px and up: tool form and results side by side). The detected size shows under the theme switch.
 - **Alt+1 … Alt+8** switch views (hover a sidebar item to see its number). Clicking the connection pill goes to Servers.
 - **Light and dark theme.** The **Auto / Light / Dark** switch at the bottom of the sidebar picks the theme. Auto follows your system and changes with it while the page is open. **Alt+T** cycles Auto, Light and Dark from anywhere. Your choice is remembered, it is applied before the page paints (no flash of the wrong theme), and **Reset servers** does not change it. Colors are CSS variables, so a new color belongs in both the `:root` and `:root[data-theme=light]` blocks.
 - **Ctrl/Cmd+Enter** runs the selected tool from any form field. Required parameters are checked first and highlighted inline.
