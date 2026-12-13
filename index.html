@@ -187,11 +187,17 @@ nav a{border-radius:12px}nav a.on{background:color-mix(in srgb,var(--ac) 18%,tra
 #view[data-v=token]{columns:520px;column-gap:16px}
 #view[data-v=token]>.hd,#view[data-v=token]>.empty,#view[data-v=token]>.warn{column-span:all}
 #view[data-v=token]>.card{break-inside:avoid;margin:0 0 16px!important}
-:root[data-size=wide] .browse{grid-template-columns:400px minmax(0,1fr)}
-:root[data-size=wide] .browse #tp:has(>#out){display:grid;grid-template-columns:minmax(340px,2fr) minmax(0,3fr);grid-template-rows:repeat(4,auto) 1fr;gap:10px 24px;align-content:stretch}
-:root[data-size=wide] #tp>*{grid-column:1;min-width:0}
-:root[data-size=wide] #tp>#out{grid-column:2;grid-row:1/span 5;border-left:1px solid var(--line);padding-left:24px}
-:root[data-size=wide] #tp>#out:empty::before{content:'Results appear here.';color:var(--mut)}
+/* side by side whenever the view has room (class set by the ResizeObserver): form left, output right, each scrolls alone */
+:root.side .browse{grid-template-columns:clamp(260px,23%,400px) minmax(0,1fr)}
+:root.side .browse #tp:has(>#out){display:grid;grid-template-columns:minmax(260px,2fr) minmax(0,3fr);grid-template-rows:auto auto minmax(0,1fr) auto;gap:10px 20px;overflow:hidden}
+:root.side #tp>*{grid-column:1;min-width:0;min-height:0}
+:root.side #tp>p{max-height:22vh;overflow:auto}
+:root.side #tp>#frm{overflow:auto;padding:3px}
+:root.side #tp>div:not(#frm,#out){align-self:start}
+:root.side #tp>#out{grid-column:2;grid-row:1/span 4;display:flex;flex-direction:column;overflow:auto;border-left:1px solid var(--line);padding-left:20px}
+:root.side #out>.rbar{margin-top:0}
+:root.side #out>.box{flex:1;min-height:0;max-height:none}
+:root.side #out:empty::before{content:'Run it to see the output here.';margin:auto;color:var(--mut)}
 @media(min-width:2400px){body{font-size:16px}}
 :root[data-size=compact] .app{grid-template-columns:76px minmax(0,1fr)}
 :root[data-size=compact] :is(.brand,nav a,.pill,.seg button,#palb){font-size:0;justify-content:center}
@@ -1470,6 +1476,7 @@ function show(r, raw = r, ms) {
   lastRaw = JSON.stringify(raw, null, 2); lastTxt = txt;
   const bad = !!r?.isError;
   $('#out').innerHTML = `<div class="rbar"><div class="tabs"><a class="on" onclick="tab(this,0)">Formatted</a><a onclick="tab(this,1)">Raw JSON</a></div><span class="chip ${bad ? 'err' : 'ok'}">${bad ? 'Error' : 'Success'}</span>${ms != null ? `<span class="mut">${ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s'}</span>` : ''}<div class="sp"><button class="ghost" onclick="copyText(document.querySelector('#out .tabs a.on').textContent === 'Raw JSON' ? lastRaw : lastTxt || lastRaw)">Copy</button></div></div><div class="box">${h}</div><div class="box" hidden><pre>${jhtml(raw)}</pre></div>`;
+  if (!document.documentElement.classList.contains('side')) $('#out').scrollIntoView({ block: 'nearest' });
 }
 function tab(a, i) { const p = a.parentElement; p.querySelectorAll('a').forEach(x => x.classList.remove('on')); a.classList.add('on'); const b = p.closest('#out, .rbar').parentElement.querySelectorAll('.box'); b[0].hidden = !!i; b[1].hidden = !i; }
 
@@ -1648,6 +1655,7 @@ function fit() {
   $('#screen').textContent = `${w} × ${innerHeight} · ${size}`;
 }
 addEventListener('resize', fit); fit();
+new ResizeObserver(([e]) => document.documentElement.classList.toggle('side', e.contentRect.width >= 960)).observe($('#view'));
 
 /* ---------- quick search (Ctrl/Cmd+K): views, servers, tools, themes ---------- */
 function palette() {
