@@ -929,12 +929,12 @@ function edit(id) {
   $('#dlg').innerHTML = `<form method="dialog" id="f"><h3>${id ? 'Edit' : 'Add'} server</h3>
   <div class="warn" id="ferr" hidden></div>
   <label>Name <span class="mut">(shown on the card; defaults to the id)</span><input name="name" value="${esc(s.name)}" autocomplete="off"></label>
-  <label>ID <span class="mut">${id ? '(fixed after creation: tokens, keys and logs are stored under it)' : '(letters, digits, - and _; filled in from the name until you edit it)'}</span><input name="id" class="mono" autocomplete="off" value="${esc(id || '')}" ${id ? 'readonly' : 'placeholder="crm-pipeline-bot"'}></label>
+  <label>ID <span class="mut">${id ? '(fixed after creation: tokens, keys and logs are stored under it)' : '(letters, digits, - and _; filled in from the name until you edit it)'}</span><input name="id" class="mono" autocomplete="off" value="${esc(id || '')}" ${id ? 'readonly' : 'placeholder="crm-forecast-bot"'}></label>
   <label>Description <span class="mut">(shown on the card, max 2 lines)</span><input name="description" maxlength="160" placeholder="What is this server and what is it for?" value="${esc(s.description || '')}"></label>
   <label>MCP endpoint URL<input name="url" class="mono" type="url" value="${esc(s.url)}" required></label>
   <label>Authentication<select name="auth" onchange="$('#ccf').hidden = this.value !== 'client_credentials'">${Object.keys(AUTH).map(a => `<option ${a === s.auth ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
   <div id="ccf" ${s.auth === 'client_credentials' ? '' : 'hidden'}>
-    <label>Client ID (system agent)<input name="clientId" class="mono" placeholder="pipeline-bot" autocomplete="off" value="${esc(s.clientId || '')}"></label>
+    <label>Client ID (system agent)<input name="clientId" class="mono" placeholder="forecast-bot" autocomplete="off" value="${esc(s.clientId || '')}"></label>
     <label>Credential<select name="authMethod" onchange="$('#cab').hidden = this.value === 'jwt'"><option value="secret">Client secret</option><option value="jwt" ${isJwt(s) ? 'selected' : ''}>Signed key (private_key_jwt)</option></select></label>
     <div id="cab" ${isJwt(s) ? 'hidden' : ''}><label>Client authentication<select name="clientAuth"><option value="basic" ${s.clientAuth === 'post' ? '' : 'selected'}>client_secret_basic (Authorization: Basic)</option><option value="post" ${s.clientAuth === 'post' ? 'selected' : ''}>client_secret_post (secret in the body)</option></select></label></div>
     <p class="mut" style="margin:0 0 10px">The secret or key is not stored with the server. MCPlay asks for it when you connect.</p>

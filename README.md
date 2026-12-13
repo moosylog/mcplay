@@ -72,7 +72,7 @@ The servers MCPlay offers come from `servers.json`, which is read every time the
 | `auth` | No | `oauth`, `client_credentials`, `bearer` or `none`. Defaults to `oauth`. |
 | `scopes` | No | Space-separated OAuth scopes. These are pre-checked in the scope picker when you connect. If empty, the `scope` from the server's `WWW-Authenticate` challenge is pre-checked when it has one. Your choice in the picker is saved back to the server, so it is the starting point next time. |
 | `clientName` | No | Name sent at client registration. Defaults to `MCPlay`. |
-| `clientId` | No | Leave empty for `oauth` (it is registered for you). For `client_credentials` it is the agent's client ID, for example `pipeline-bot`. A client ID is not a secret. |
+| `clientId` | No | Leave empty for `oauth` (it is registered for you). For `client_credentials` it is the agent's client ID, for example `forecast-bot`. A client ID is not a secret. |
 | `clientAuth` | No | `client_credentials` only. `basic` (default, `client_secret_basic`: `Authorization: Basic`) or `post` (`client_secret_post`: secret in the request body). |
 | `authMethod` | No | `client_credentials` only. `secret` (default) or `jwt` (signed key, `private_key_jwt`). |
 | `token` | No | Leave this empty. See [Storage and security](#storage-and-security). |
@@ -227,15 +227,15 @@ Step-up reacts to HTTP-level `403` responses only. A tool that reports a missing
 
 ## Demo script: user vs system agent
 
-A 10 minute walk-through for showing that the same MCP server gives different answers to a person's agent and to a system agent. It assumes the CRM demo server with the two entries from `servers.json` (`crm`, delegated, and `crm-pipeline-bot`, a system agent). Replace the angle-bracket parts with real user names and tool names. Only `whoami_permissions` is a preset.
+A 10 minute walk-through for showing that the same MCP server gives different answers to a person's agent and to a system agent. It assumes the CRM demo server with the two entries from `servers.json` (`crm`, delegated, and `crm-forecast-bot`, a system agent). Replace the angle-bracket parts with real user names and tool names. Only `whoami_permissions` is a preset.
 
-**Before you start.** Have the pipeline-bot secret ready (many servers show a secret only once, when it is created or regenerated). Open MCPlay in a fresh tab, and use **⋯ → Reset servers** if you used it before.
+**Before you start.** Have the forecast-bot secret ready (many servers show a secret only once, when it is created or regenerated). Open MCPlay in a fresh tab, and use **⋯ → Reset servers** if you used it before.
 
 1. **Two identities, one server.** On **Servers** point out the two cards. Both use the same URL. One says `oauth`, the other `client_credentials` and `Secret: not entered`.
 2. **Delegated agent.** Press **Connect** on `CRM Demo`. In the scope picker leave `crm:deals.read` and `crm:deals.write` checked and press **Authorize**. Log in at the CRM as `<user>`. Say: the password went to the CRM, never to MCPlay.
 3. **Look at the token.** Open **Token inspector**. Show `sub` (the user), `scope`, and the `azp` and `act` rows. Say: this token is a person's authority, handed to an agent. Note the refresh token.
-4. **System agent.** Back on **Servers**, press **Connect** on `CRM: pipeline-bot`. Enter the secret. Say: the client ID is not secret, the secret is, and whoever holds it is the agent.
-5. **Look at that token.** In **Token inspector** pick the agent. Show the **Principal** card (`mcp_system`, `pipeline-bot`, `client_secret_basic`), no user in `sub`, and the note that there is no refresh token.
+4. **System agent.** Back on **Servers**, press **Connect** on `CRM: forecast-bot`. Enter the secret. Say: the client ID is not secret, the secret is, and whoever holds it is the agent.
+5. **Look at that token.** In **Token inspector** pick the agent. Show the **Principal** card (`mcp_system`, `forecast-bot`, `client_secret_basic`), no user in `sub`, and the note that there is no refresh token.
 6. **Logs.** Open **Logs**, filter on `/token`. Show the request with `Basic ••••••` and the shortened access token. Say: the secret is never written to the log or to `localStorage`.
 7. **Compare.** Open **Compare**. Both identities show their kind and client ID. Run `whoami_permissions` under each selected identity. The columns differ, and the differing one is outlined.
 8. **Scenario grid.** Pick a call from the form and press **Add to grid** for each of: list deals, update a deal stage `<tool>`, delete a deal `<tool>`, read a confidential note `<tool>`. Press **Run grid**. Read the table column by column: what the user may do, and what the agent may do. A cell marked `not listed` means the tool was hidden from that identity but called anyway, which shows whether the server enforces access or only hides tools. Run write scenarios last, since they change data.

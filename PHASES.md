@@ -31,7 +31,7 @@ Last updated: Dec 12, 2026, after phase 4. All phases are done.
 - OAuth debugger shows `CC_STEPS` (4 steps) and runs them through `runCC`; no redirect URI or authorization code fields.
 - Token inspector: Principal card, **Get new token**, no-refresh-token note. `challengeBar` has system-agent actions.
 - `maskTok` now hides `Basic` credentials entirely.
-- `servers.json`: CRM scopes replaced, `crm-pipeline-bot` entry added.
+- `servers.json`: CRM scopes replaced, `crm-forecast-bot` entry added.
 
 ## Plan vs code (differences to know about)
 
