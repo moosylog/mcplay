@@ -88,11 +88,11 @@ dialog.wide{width:min(620px,94vw)}dialog.wide pre{max-height:220px;overflow:auto
 
 /* servers view */
 .srvs{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
-.srv{gap:14px;padding:0}.srv.on{box-shadow:inset 3px 0 var(--ok)}
+.srv{gap:14px;padding:0}.srv.on{box-shadow:inset 3px 0 var(--ok);border-color:var(--ok-a)}
 .srv-b{display:flex;flex-direction:column;gap:12px;padding:16px 16px 0;flex:1}
 .srv-t{display:flex;align-items:flex-start;gap:10px}.srv-t .dot{margin-top:6px}.srv-t>div{min-width:0;flex:1}
 .srv-t b{font-size:15px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.srv-t small{display:block;color:var(--mut);font-size:12.5px}.srv.on .srv-t small{color:var(--ok)}.srv-t small.sid,.srv.on .srv-t small.sid{color:var(--mut);font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
+.srv-t small{display:block;color:var(--mut);font-size:12.5px}.srv-t small.st{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px;font-size:13px;color:var(--tx)}.srv-t small.st b{font-weight:700}.srv-t small.st .live{color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent);border:1px solid var(--ok-a);border-radius:999px;padding:1px 10px;line-height:1.5}.srv-t small.sid{color:var(--mut);font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
 .srv-t .tag{margin-left:0;flex:none}.srv-d{margin:-4px 0 0;color:var(--mut);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .urlr{display:flex;gap:8px;align-items:stretch}.urlr .url{flex:1;min-width:0}.urlr button{margin:0;padding:0 10px}
 .url{font:12.5px/1.4 var(--mono);color:var(--mut);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1257,7 +1257,7 @@ const AUTH_LABEL = { oauth: 'User', id_jag: 'User via IdP', client_credentials: 
 const mi = (label, fn, cls = '', tip = '') => `<button type="button" class="${cls}" onclick="${fn}"${tip ? ` title="${esc(tip)}"` : ''}>${label}</button>`;
 function srvCard(s) {
   const L = live[s.id], on = !!L?.info, oauth = s.auth === 'oauth', cc = s.auth === 'client_credentials', idp = isIdp(s), sc = splitSc(s.scopes), id = s.id;
-  const counts = on ? ['tools', 'resources', 'prompts'].filter(k => L[k]?.length).map(k => `${L[k].length} ${L[k].length === 1 ? k.slice(0, -1) : k}`) : [];
+  const counts = on ? ['tools', 'resources', 'prompts'].filter(k => L[k]?.length).map(k => `<span><b>${L[k].length}</b> ${L[k].length === 1 ? k.slice(0, -1) : k}</span>`) : [];
   const rows = [];
   if (oauth) {
     rows.push(['Scopes', `<div class="row g">${chips(sc)}</div>`]);
@@ -1285,7 +1285,7 @@ function srvCard(s) {
   if ((oauth || cc || idp) && s.token) menu.push(on ? mi('Disconnect, keep token', `disc('${id}')`) : mi('Reset token', `resetToken('${id}')`));
   menu.push('<hr>', mi('Delete', `del('${id}')`, 'danger'));
   return `<div class="card srv ${on ? 'on' : ''}"><div class="srv-b">
-    <div class="srv-t"><i class="dot ${on ? 'ok' : connecting[id] ? 'busy' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (idp && !ccNeedsToken(s) ? 'Not connected' : (cc || idp) && !s.clientId ? 'Not connected · needs a client ID' : (cc || idp) && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : idp && !jagUsable(s) ? 'Not connected · needs an ID-JAG' : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
+    <div class="srv-t"><i class="dot ${on ? 'ok' : connecting[id] ? 'busy' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small>${on ? `<small class="st"><b class="live">Connected</b>${counts.join('')}</small>` : `<small>${idp && !ccNeedsToken(s) ? 'Not connected' : (cc || idp) && !s.clientId ? 'Not connected · needs a client ID' : (cc || idp) && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : idp && !jagUsable(s) ? 'Not connected · needs an ID-JAG' : 'Not connected'}</small>`}</div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
     ${s.description ? `<p class="srv-d" title="${esc(s.description)}">${esc(s.description)}</p>` : ''}
     <div class="urlr"><div class="url" title="${esc(s.url)}">${esc(s.url)}</div><button class="ghost sm" onclick="copyUrl('${id}')" title="Copy the endpoint URL" aria-label="Copy URL of ${esc(s.name)}">Copy</button></div>
     <div class="kvg">${rows.map(([k, v]) => `<span class="mut">${k}</span><div>${v}</div>`).join('')}</div></div>
