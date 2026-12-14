@@ -1064,11 +1064,29 @@ async function start(id) {
   return a.start ? a.start(s, id) : connect(id);
 }
 function clearToken(s) { Object.assign(s, TOK0, { code: '' }); steps = {}; store.pending.clear(); save(); }
-function disc(id = S.active, reset) {
+function disc(id = S.active, reset, quiet) {
   const s = S.servers.find(x => x.id === id);
   endSession(id); delete live[id]; cmpRes = null;
   if (reset && s) clearToken(s);
+  if (quiet) return;
   render(); toast(reset ? 'Disconnected, token reset' : 'Disconnected');
+}
+/* The Disconnect button: a full disconnect. OAuth, system agent and ID-JAG servers also forget their token, so the next Connect starts clean.
+   An ID-JAG server also drops the held ID-JAG: it would be redeemed again, and a server that accepts each jti once would refuse it.
+   Bearer and no-auth servers only end the session: the pasted token is the configured credential, not something MCPlay obtained. */
+function forgetsToken(s) { return s.auth === 'oauth' || s.auth === 'client_credentials' || isIdp(s); }
+function discardConn(id = S.active, quiet) {
+  const s = S.servers.find(x => x.id === id);
+  if (!s || !forgetsToken(s)) return disc(id, false, quiet);
+  if (!isIdp(s)) return disc(id, true, quiet);
+  forgetJag(id); disc(id, true, true);
+  if (!quiet) { render(); toast('Disconnected, token and ID-JAG cleared. Next Connect asks for a new ID-JAG.'); }
+}
+function discAll() {
+  const ids = S.servers.filter(s => live[s.id]?.info).map(s => s.id);
+  if (!ids.length) return toast('Nothing is connected.');
+  ids.forEach(id => discardConn(id, true));
+  render(); toast(`Disconnected ${ids.length} server${ids.length === 1 ? '' : 's'}`);
 }
 function resetToken(id) {
   if (live[id]) return disc(id, true);
@@ -1264,14 +1282,14 @@ function srvCard(s) {
     menu.push(mi('Paste ID-JAG…', `pasteJag('${id}')`, '', 'Request a token with a new ID-JAG'), ...(jags[id] ? [mi('Forget ID-JAG', `forgetJag('${id}');render()`, '', 'Drop it from memory. The token stays until it expires.')] : []));
     menu.push(mi(isPublic(s) ? 'Change client ID…' : isJwt(s) ? 'Signing key…' : 'Change secret…', `changeSecret('${id}')`, '', 'Change the client ID or credential'), ...(!isPublic(s) && hasCred(s) ? [mi(isJwt(s) ? 'Delete key' : 'Forget secret', `forgetIt('${id}')`, '', 'Remove the credential. The token stays until it expires.')] : []));
   }
-  if ((oauth || cc || idp) && (on || s.token)) menu.push(mi(on ? 'Disconnect &amp; reset token' : 'Reset token', `resetToken('${id}')`));
+  if ((oauth || cc || idp) && s.token) menu.push(on ? mi('Disconnect, keep token', `disc('${id}')`) : mi('Reset token', `resetToken('${id}')`));
   menu.push('<hr>', mi('Delete', `del('${id}')`, 'danger'));
   return `<div class="card srv ${on ? 'on' : ''}"><div class="srv-b">
     <div class="srv-t"><i class="dot ${on ? 'ok' : connecting[id] ? 'busy' : ''}"></i><div><b title="${esc(s.name || s.id)}">${esc(s.name || s.id)}</b><small class="sid" title="Server id">${esc(s.id)}</small><small>${on ? 'Connected' + (counts.length ? ' · ' + counts.join(' · ') : '') : (idp && !ccNeedsToken(s) ? 'Not connected' : (cc || idp) && !s.clientId ? 'Not connected · needs a client ID' : (cc || idp) && !hasCred(s) ? 'Not connected · needs ' + (isJwt(s) ? 'a signing key' : 'a secret') : idp && !jagUsable(s) ? 'Not connected · needs an ID-JAG' : 'Not connected')}</small></div><span class="tag" title="Authentication: ${esc(s.auth)}">${esc(AUTH_LABEL[s.auth] || s.auth)}</span></div>
     ${s.description ? `<p class="srv-d" title="${esc(s.description)}">${esc(s.description)}</p>` : ''}
     <div class="urlr"><div class="url" title="${esc(s.url)}">${esc(s.url)}</div><button class="ghost sm" onclick="copyUrl('${id}')" title="Copy the endpoint URL" aria-label="Copy URL of ${esc(s.name)}">Copy</button></div>
     <div class="kvg">${rows.map(([k, v]) => `<span class="mut">${k}</span><div>${v}</div>`).join('')}</div></div>
-    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" ${connecting[id] ? 'disabled' : ''} onclick="${on ? `disc('${id}')` : `start('${id}')`}">${connecting[id] ? '<i class="spin"></i>Connecting…' : on ? 'Disconnect' : 'Connect'}</button>${(oauth || cc || idp) && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
+    <div class="srv-ft"><button class="${on ? 'ghost' : ''}" ${connecting[id] ? 'disabled' : ''} ${on && forgetsToken(s) ? ' title="Ends the session and forgets the token"' : ''} onclick="${on ? `discardConn('${id}')` : `start('${id}')`}">${connecting[id] ? '<i class="spin"></i>Connecting…' : on ? 'Disconnect' : 'Connect'}</button>${(oauth || cc || idp) && s.token ? `<button class="ghost" onclick="inspectTok('${id}')" title="Decode the token and see its scopes and expiry">Inspect token</button>` : ''}
     <details class="menu"><summary aria-label="More actions for ${esc(s.name)}" title="More actions">&#8943;</summary><div class="pop">${menu.join('')}</div></details></div></div>`;
 }
 function jagTag(s) {
@@ -1282,7 +1300,7 @@ function jagTag(s) {
 function copyUrl(id) { const s = S.servers.find(x => x.id === id); navigator.clipboard.writeText(s.url).then(() => toast('URL copied', 'ok'), () => toast('Could not copy. Select the URL in the Edit dialog instead.', 'err')); }
 function vServers() {
   $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><div class="row g"><button class="ghost" onclick="connectAll()">Connect all</button><button onclick="edit()">Add server</button>
-    <details class="menu" style="margin-left:0"><summary aria-label="More server actions" title="More actions">&#8943;</summary><div class="pop">${mi('Reset servers', 'resetServers()', 'danger', 'Clear saved changes and reload ' + SERVERS_URL)}</div></details></div></div>${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid srvs">${S.servers.map(srvCard).join('')}</div>`;
+    <details class="menu" style="margin-left:0"><summary aria-label="More server actions" title="More actions">&#8943;</summary><div class="pop">${mi('Disconnect all', 'discAll()', '', 'End every open session and forget the tokens')}<hr>${mi('Reset servers', 'resetServers()', 'danger', 'Clear saved changes and reload ' + SERVERS_URL)}</div></details></div></div>${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid srvs">${S.servers.map(srvCard).join('')}</div>`;
 }
 function edit(id) {
   const s = S.servers.find(x => x.id === id) || { name: '', url: '', auth: 'oauth', scopes: '', token: '' };
