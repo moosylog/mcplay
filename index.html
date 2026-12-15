@@ -162,7 +162,6 @@ details.log.err{border-left:3px solid var(--err)}details.log.out{border-left:3px
 .seg button[aria-pressed=true]{background:var(--panel2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--line)}
 .seg button svg{flex:none}
 @media(prefers-reduced-motion:no-preference){:root.theming,:root.theming *,:root.theming *::before,:root.theming *::after{transition:background-color .2s,border-color .2s,color .2s,box-shadow .2s!important}}
-@media(max-width:800px){.seg{order:2;min-width:200px}}
 /* 2027 refresh + screen tiers. data-size is set by fit(): phone <=800, compact <1100, desktop <1800, wide */
 :root{--bg:#0a0b10;--panel:#14161f;--panel2:#1f2230;--line:#282c3b}
 :root[data-theme=light]{--bg:#f3f4fa;--panel:#fff;--panel2:#eaecf5;--line:#dde0ec}
@@ -191,11 +190,11 @@ nav a{border-radius:12px}nav a.on{background:color-mix(in srgb,var(--ac) 18%,tra
 #view[data-v=token]>.card{break-inside:avoid;margin:0 0 16px!important}
 @media(min-width:2400px){body{font-size:16px}}
 :root[data-size=compact] .app{grid-template-columns:76px minmax(0,1fr)}
-:root[data-size=compact] :is(.brand,nav a,.pill,.seg button,#palb){font-size:0;justify-content:center}
+:root[data-size=compact] :is(.brand,nav a,.pill,#palb){font-size:0;justify-content:center}
 :root[data-size=compact] :is(.brand small,nav a em,nav a kbd,#palb kbd,#screen){display:none}
 :root[data-size=compact] nav a span{font-size:18px;width:auto}
 :root[data-size=compact] #palb::before{content:'\2315';font-size:18px}
-:root[data-size=compact] .seg{flex-direction:column}
+:root[data-size=compact] .brand{flex-direction:column;gap:8px}
 :root[data-size=phone] .app{grid-template-columns:minmax(0,1fr);align-content:start}
 :root[data-size=phone] aside{height:auto;overflow:visible;padding-top:calc(12px + env(safe-area-inset-top))}
 :root[data-size=phone] nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));overflow-x:auto}
@@ -358,20 +357,23 @@ pre.txt{white-space:pre-wrap}
 :root[data-size=phone] .abar .at h3{max-width:100%}
 :root[data-size=phone] .abar .seg.mode button,:root[data-size=phone] .menu.hist>summary{min-height:34px;height:34px}
 :root[data-size=phone] .abar .seg.mode{margin-left:auto}
+/* theme button in the brand row */
+#themeb{margin-left:auto;width:32px;height:32px;padding:0;display:grid;place-items:center;flex:none;color:var(--mut);border-color:transparent}
+#themeb:hover{color:var(--tx)}
+:root[data-size=compact] #themeb{margin-left:0}
+:root[data-size=phone] .brand{flex:1}
+:root[data-size=compact] .abar .at>:is(.mut,.badge){display:none}
+:root[data-size=compact] :is(.menu.hist>summary span,#runb kbd){display:none}
+:root[data-size=compact] .abar .at h3{max-width:100%}
 </style>
 </head>
 <body>
 <div class="app">
   <aside>
-    <div class="brand"><span class="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="mcplay-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a696fc"/><stop offset="1" stop-color="#5646d8"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#mcplay-g)"/><path d="M232 300 L232 724 L600 512 Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/><path d="M600 512 H724" stroke="#fff" stroke-width="40" stroke-linecap="round"/><circle cx="764" cy="512" r="58" fill="#3ddc97"/></svg></span>MCPlay <small>Tool</small></div>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="mcplay-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a696fc"/><stop offset="1" stop-color="#5646d8"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#mcplay-g)"/><path d="M232 300 L232 724 L600 512 Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/><path d="M600 512 H724" stroke="#fff" stroke-width="40" stroke-linecap="round"/><circle cx="764" cy="512" r="58" fill="#3ddc97"/></svg></span>MCPlay <small>ground</small><button type="button" class="ghost ico" id="themeb"></button></div>
     <button type="button" class="ghost" id="palb" title="Search (Ctrl/Cmd+K)">Search<kbd>Ctrl K</kbd></button>
     <nav id="nav"></nav>
     <div class="pill" id="pill"></div>
-    <div class="seg" id="theme" role="group" aria-label="Theme">
-      <button data-t="system" aria-pressed="false" title="Match your system (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="8.5" rx="1.6"/><path d="M5.5 14h5"/></svg>Auto</button>
-      <button data-t="light" aria-pressed="false" title="Light theme (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/></svg>Light</button>
-      <button data-t="dark" aria-pressed="false" title="Dark theme (Alt+T cycles themes)"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></svg>Dark</button>
-    </div>
     <div class="mut" id="screen" title="Detected window size and layout"></div>
   </aside>
   <main><div id="warn"></div><div id="view"></div></main>
@@ -501,16 +503,21 @@ document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.met
 document.addEventListener('click', e => document.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.pop button')) m.open = false; }));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.menu[open]').forEach(m => { m.open = false; m.querySelector('summary').focus(); }); });
 /* ---------- theme: Auto follows the system, Light and Dark are saved choices ---------- */
+const SUN = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/></svg>';
+const MOON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></svg>';
 const THEMES = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], sysLight = matchMedia('(prefers-color-scheme: light)');
 function applyTheme(animate) {
   const pref = store.theme.get(), root = document.documentElement, light = pref === 'light' || (pref === 'system' && sysLight.matches);
   if (animate) { root.classList.add('theming'); clearTimeout(applyTheme.t); applyTheme.t = setTimeout(() => root.classList.remove('theming'), 300); }
   root.dataset.theme = light ? 'light' : 'dark';
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
-  document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === pref)));
+  const to = light ? 'dark' : 'light', b = $('#themeb');
+  b.innerHTML = light ? SUN : MOON;
+  b.title = `${light ? 'Light' : 'Dark'} theme${pref === 'system' ? ' (Auto: follows your system)' : ''}. Click for ${to}. Alt+T cycles Auto, Light, Dark.`;
+  b.setAttribute('aria-label', `Switch to the ${to} theme`);
 }
 function setTheme(pref) { store.theme.set(pref); applyTheme(true); }
-$('#theme').onclick = e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.t); };
+$('#themeb').onclick = () => { const to = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; setTheme(to); toast(`${to === 'dark' ? 'Dark' : 'Light'} theme. To follow your system again: Alt+T, or ${MAC ? '⌘' : 'Ctrl'}+K → Auto theme.`); };
 sysLight.addEventListener('change', () => { if (store.theme.get() === 'system') applyTheme(true); });
 document.addEventListener('keydown', e => {
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyT') {
@@ -1736,10 +1743,11 @@ function setPt(t) {
   tp.dataset.pt = t; tp.querySelectorAll('.ptabs a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.pt === t)));
 }
 /* ---------- tool annotations (MCP hints), saved arguments, history ---------- */
-const ANN = [['readOnlyHint', true, 'read-only', 'ok', 'Does not change anything (readOnlyHint)'], ['destructiveHint', true, 'destructive', 'err', 'May delete or overwrite data (destructiveHint). MCPlay asks before running it.'], ['idempotentHint', true, 'idempotent', '', 'Calling it again with the same arguments has no further effect (idempotentHint)'], ['openWorldHint', true, 'open world', '', 'Talks to systems outside the server (openWorldHint)'], ['openWorldHint', false, 'closed world', '', 'Only touches the server\'s own data (openWorldHint: false)']];
+const ANN = [['readOnlyHint', true, 'read-only', 'ok', 'readOnlyHint: true. Only reads; it does not change anything.'], ['destructiveHint', true, 'can delete data', 'err', 'destructiveHint: true. May delete or overwrite data. MCPlay asks before running it.'], ['idempotentHint', true, 'safe to retry', '', 'idempotentHint: true. Running it again with the same arguments changes nothing more.'], ['openWorldHint', true, 'uses outside services', '', 'openWorldHint: true. Reaches systems outside this server, such as the web or other APIs.'], ['openWorldHint', false, 'no outside access', '', "openWorldHint: false. Only works with this server's own data."]];
 /* Only hints the server states are shown: unset hints have defaults in the spec, but showing those on every tool is noise. */
 const isDestructive = t => t?.annotations?.destructiveHint === true && t.annotations.readOnlyHint !== true;
-const annBadges = (t, sm) => { const a = t?.annotations || {}; return ANN.filter(([k, v]) => a[k] === v && !(k === 'destructiveHint' && a.readOnlyHint)).map(([, , l, c, tip]) => `<span class="badge ${c}${sm ? ' sm' : ''}" title="${esc(tip)}">${l}</span>`).join('') + (t?.outputSchema ? `<span class="badge${sm ? ' sm' : ''}" title="Declares an outputSchema; results are checked against it">structured</span>` : ''); };
+/* top: only the badge that matters most (can delete data, else read-only), for the request bar; the list shows them all */
+const annBadges = (t, sm, top) => { const a = t?.annotations || {}; return ANN.filter(([k, v]) => a[k] === v && !(k === 'destructiveHint' && a.readOnlyHint) && (!top || k === 'destructiveHint' || k === 'readOnlyHint')).slice(0, top ? 1 : 9).map(([, , l, c, tip]) => `<span class="badge ${c}${sm ? ' sm' : ''}" title="${esc(tip)}">${l}</span>`).join('') + (!top && t?.outputSchema ? `<span class="badge${sm ? ' sm' : ''}" title="outputSchema. The tool describes the shape of its result, and MCPlay checks each result against it.">structured output</span>` : ''); };
 const akey = (k, name) => S.active + '\n' + k + '\n' + name;
 const argsOf = (k, name) => store.ui.get('args', {})[akey(k, name)];
 function saveArgs(k, name, v) { const all = store.ui.get('args', {}), key = akey(k, name); delete all[key]; all[key] = v; const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 300)).forEach(x => delete all[x]); store.ui.set('args', all); }
@@ -1750,7 +1758,7 @@ function pane() {
   const tool = sel.tools, saved = argsOf('tools', tool.name) || {}, mode = saved.mode === 'json' ? 'json' : 'form';
   const extra = `<div class="seg mode" role="group" aria-label="Edit arguments as"><button type="button" data-m="form" aria-pressed="${mode === 'form'}" onclick="setMode('form')" title="Edit arguments in a form">Form</button><button type="button" data-m="json" aria-pressed="${mode === 'json'}" onclick="setMode('json')" title="Edit arguments as JSON">JSON</button></div>
   <details class="menu hist" ontoggle="if(this.open)histMenu()"><summary title="Recent calls, copy as curl or JSON-RPC" aria-label="History and copy"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.3 2.6v2.6h2.6M8 5v3.2l2.2 1.4"/></svg><span>History</span></summary><div class="pop" id="hpop"></div></details>`;
-  $('#tp').innerHTML = actionBar(tool.name, tool.title && tool.title !== tool.name ? tool.title : '', 'Run tool', 'run()', 'Run tool', extra, annBadges(tool))
+  $('#tp').innerHTML = actionBar(tool.name, tool.title && tool.title !== tool.name ? tool.title : '', 'Run tool', 'run()', 'Run tool', extra, annBadges(tool, false, true))
   + `<p class="desc" title="Click to show all" onclick="this.classList.toggle('open')">${esc(tool.description || '')}</p><div id="frm" data-mode="${mode}"></div>` + paneTail();
   drawArgs(mode, saved);
   $('#frm').oninput = e => { e.target.closest('label')?.classList.remove('bad'); $('#frm .verr')?.remove(); clearTimeout(pane.t); pane.t = setTimeout(rememberArgs, 300); };
@@ -1833,7 +1841,7 @@ const destructiveOk = new Set();
 function confirmRun(t) {
   const k = hkey(t.name); if (destructiveOk.has(k)) return Promise.resolve(true);
   const d = $('#dlg');
-  d.innerHTML = `<h3>Run a destructive tool?</h3><p style="margin:0 0 10px"><b class="mono">${esc(t.name)}</b> says it may delete or overwrite data on <b>${esc(srv().name)}</b> (<code>destructiveHint</code>). The call is real.</p>
+  d.innerHTML = `<h3>Run a tool that can delete data?</h3><p style="margin:0 0 10px"><b class="mono">${esc(t.name)}</b> says it may delete or overwrite data on <b>${esc(srv().name)}</b>. The call is real.</p>
   <label class="az" style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" id="dnok" style="width:auto;margin:0">Don't ask again for this tool until I reload</label>
   <div class="row g"><button id="dok" class="danger-btn">Run tool</button><button type="button" class="ghost" id="dno">Cancel</button></div>`;
   return new Promise(res => {
@@ -2290,7 +2298,7 @@ const DEMO_TOOLS = [
     outputSchema: { type: 'object', properties: { city: { type: 'string' }, units: { type: 'string' }, days: { type: 'array', items: { type: 'object', properties: { date: { type: 'string', format: 'date' }, high: { type: 'number' }, low: { type: 'number' }, summary: { type: 'string' } }, required: ['date', 'high', 'low'] } } }, required: ['city', 'days'] } },
   { name: 'search_contacts', title: 'Search contacts', description: 'Searches the demo address book. Shows nested object fields, arrays, defaults, ranges and formats in the form.', annotations: { readOnlyHint: true },
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Part of a name', examples: ['ada'] }, filters: { type: 'object', description: 'Narrow the results', properties: { city: { type: 'string', examples: ['Amsterdam'] }, minAge: { type: 'integer', minimum: 0, maximum: 130 }, vip: { type: 'boolean' } } }, tags: { type: 'array', items: { type: 'string' }, description: 'All of these tags', examples: [['math']] }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 }, sort: { type: 'string', enum: ['name', 'city', 'age'], default: 'name' }, notify: { type: 'string', format: 'email', description: 'Optional: who to tell (not sent anywhere)' } } } },
-  { name: 'delete_contact', title: 'Delete contact', description: 'Deletes a contact from the demo address book (until you reload). Marked destructive, so MCPlay asks first.', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  { name: 'delete_contact', title: 'Delete contact', description: 'Deletes a contact from the demo address book (until you reload). It says it can delete data, so MCPlay asks first.', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     inputSchema: { type: 'object', properties: { id: { type: 'integer', minimum: 1, description: 'Contact id, see search_contacts' } }, required: ['id'] } },
   { name: 'render_chart', title: 'Render chart', description: 'Returns an image content item (SVG) and a text caption.', annotations: { readOnlyHint: true },
     inputSchema: { type: 'object', properties: { title: { type: 'string', default: 'Signups per month' }, values: { type: 'array', items: { type: 'number', minimum: 0 }, default: [12, 19, 7, 25, 31, 22], maxItems: 12 } } } },
