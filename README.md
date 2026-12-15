@@ -22,8 +22,8 @@ When you host it, deploy `servers.json`, `manifest.webmanifest` and the `icons/`
 | --- | --- |
 | **Servers** | One card per server, showing its connection status (a green **Connected** badge with the tool, resource and prompt counts in bold when connected), endpoint, auth mode, scopes and token state (valid, expiring, expired, rejected). The card's main buttons are **Connect** or **Disconnect** (which also forgets the token, see [Resetting the token](#resetting-the-token)) and, for OAuth servers with a token, **Inspect token**. A short `description` from `servers.json` sits under the name, and a **Copy** button sits next to the endpoint URL, a system agent that cannot connect yet says what it needs (client ID, secret or signing key) under its name, and the badge top right says who acts: **User**, **User via IdP**, **System agent**, **Bearer** or **No auth**. The **⋯** menu holds **Edit**, **Add identity** (copies a server so you can authorize it with different scopes or a different client name), **Disconnect, keep token** (while connected), **Reset token** (while disconnected, with a saved token) and **Delete**. **Connect all** and **Add server** are at the top, and the **⋯** menu there has **Disconnect all** and **Reset servers**, which clears everything saved in the browser and reloads `servers.json`. |
 | **Tools** | Lists the server's tools in a scrolling list with search (every word must match; names, parameters and descriptions, name hits first), a prefix filter, A–Z sort and a match count. Press `/` to search, `↑`/`↓` to move, `Enter` to jump to the form, `Esc` to clear. Resources and Prompts work the same way, and paginated lists (`nextCursor`) are loaded in full. Builds an input form from each tool's `inputSchema` (strings, numbers, booleans, enums, and JSON for objects and arrays). Results show as a table when they are an array of objects, or as syntax-colored JSON, with a **Raw JSON** tab for the full response. If a call fails with a `401` or `403`, the re-authorize options appear under the output. |
-| **Resources** | Lists resources and reads them with `resources/read`. |
-| **Prompts** | Lists prompts, takes their arguments, and calls `prompts/get`. |
+| **Resources** | Lists resources and reads them with `resources/read`. Text, JSON and binary (`blob`) contents are shown; images inline, other blobs as a download. |
+| **Prompts** | Lists prompts, takes their arguments (remembered per prompt), and calls `prompts/get`. Each returned message is shown with its role. |
 | **Compare** | Runs the same tool call, or a grid of scenarios, under several connected identities and shows where the results differ. See [Compare](#compare). A `403` column also shows which scope the server asked for. |
 | **OAuth debugger** | Runs the OAuth flow one step at a time and shows each response. You can edit the redirect URI, client ID, scopes and authorization code by hand. A sixth step exercises the refresh token. |
 | **Token inspector** | Decodes the access token and shows its scopes, subject, expiry and any `act` or `azp` claims. For opaque tokens it shows the `scope` and `expires_in` from the token response. Refresh the token, change its scopes, or step up from here. See [Tokens, scopes and step-up](#tokens-scopes-and-step-up). |
@@ -32,13 +32,27 @@ When you host it, deploy `servers.json`, `manifest.webmanifest` and the `icons/`
 ## Interface niceties
 
 - **Ctrl/Cmd+K** searches views, servers, tools and themes.
-- **Screen-aware layout.** The window width picks phone (bottom tab bar), compact (icon rail), desktop or wide. When there is room, the form and its output sit side by side and scroll separately. The detected size shows under the theme switch.
+- **Screen-aware layout.** The window width picks phone (bottom tab bar), compact (icon rail), desktop or wide. The detected size shows under the theme switch.
+- **Actions stay in place.** Every view header stays at the top while the page scrolls, so **Connect all**, **Run grid**, **Run step N** and the log filter never scroll away. On Tools, Resources and Prompts the request bar (name on the left, **Run tool** / **Read resource** / **Get prompt** on the right) sits at the top of the pane and the response bar (Formatted, Raw JSON, status, time, Copy) at the top of the output. Only the form and the result body scroll.
+- **Form and response.** With room, they sit side by side; otherwise the response sits under the form. Drag the splitters (or focus one and use the arrow keys) to resize the list, the form and the response; double-click a splitter to reset it. Sizes are remembered in this browser. **Ctrl/Cmd+B** hides or shows the list, which gives the form and response room to sit side by side on smaller screens. On a phone the actions sit above the tab bar, with **Parameters** and **Response** tabs; the app switches to Response when a call finishes.
 - **Alt+1 … Alt+8** switch views (hover a sidebar item to see its number). Clicking the connection pill goes to Servers.
 - **Light and dark theme.** The **Auto / Light / Dark** switch at the bottom of the sidebar picks the theme. Auto follows your system and changes with it while the page is open. **Alt+T** cycles Auto, Light and Dark from anywhere. Your choice is remembered, it is applied before the page paints (no flash of the wrong theme), and **Reset servers** does not change it. Colors are CSS variables, so a new color belongs in both the `:root` and `:root[data-theme=light]` blocks.
-- **Ctrl/Cmd+Enter** runs the selected tool from any form field. Required parameters are checked first and highlighted inline.
-- Tool, resource and prompt results show a **Success/Error** chip, the call duration and a **Copy** button (copies the active tab).
+- **Ctrl/Cmd+Enter** runs the main action of the view from anywhere on the page: the selected tool, resource or prompt, **Run under each identity** in Compare, and the next step in the OAuth debugger. Required parameters are checked first and highlighted inline.
+- **Cancel.** While a tool, resource or prompt call runs, its button turns into **Cancel** (or press **Esc**). MCPlay aborts the request and, on a server with a session, sends `notifications/cancelled` for it. The cancel shows in Logs.
+- **Status bar** along the bottom: the active server, the negotiated MCP version, the session ID (click to copy), a countdown to token expiry (click for the Token inspector), the last call with its time, and the traffic count. Hidden on phones.
+- **Traffic panel.** **Ctrl+\`** (also on Mac) or **Traffic** in the status bar opens a panel docked at the bottom, like a browser console: newest entry last, a filter, **Errors only**, and an entry opens to show the full request or response. Drag its top edge to resize. The Logs view is still there for full-screen use.
+- **Arguments: Form or JSON.** The **Form | JSON** switch in the request bar edits the same arguments either way. Arguments are remembered per server and tool, and so is the choice of editor. Switching JSON → Form keeps every field the form has and says which keys it left out.
+- **Forms from the schema.** Nested objects get their own group of fields, `$ref`/`$defs` are followed, a nullable `anyOf` becomes one field, defaults are filled in, examples become placeholders, and the description, range, length and default show under each field. Before a call, the arguments are checked against `inputSchema` (required, type, enum, minimum/maximum, min/max length, pattern, `email`/`uri`/`date`/`date-time` formats, `additionalProperties: false`); problems show on the field. **Send anyway** sends the call as it is, to see how the server copes.
+- **History** (request bar): the last 20 calls per server and tool with their result and time. Click one to load its arguments, or **Run** to call it again. **Copy as JSON-RPC** and **Copy as curl** copy the request MCPlay sends, with the same headers; curl uses `$MCP_TOKEN` instead of the token.
+- **Tool annotations** show as badges in the list and the request bar (read-only, destructive, idempotent, open or closed world, and **structured** when the tool has an `outputSchema`). Only hints the server sets are shown. A tool marked `destructiveHint: true` (and not read-only) asks before it runs; **Don't ask again** lasts until reload.
+- **Progress.** Tool calls send a `progressToken`. While a call runs, the output shows the elapsed time and a progress bar driven by `notifications/progress` (indeterminate until the server sends a total).
+- **Results.** A **Success**/**isError** chip, the time, **Find in result** (filters table rows, finds keys and values in the JSON tree, highlights text; Enter for next, Shift+Enter for previous) and **Copy** (the active tab). **Formatted** shows every content item: text (JSON as a table or a collapsible tree), images, audio, embedded resources and resource links (with **Read**). **Structured** shows `structuredContent`, and the chip says whether it matches the tool's `outputSchema` (or that it is missing). **Raw JSON** is a collapsible tree.
+- **Deep links.** The address bar holds the view, server and item (`#view=tools&server=crm&item=list_deals`), so a link opens that tool, and a reload brings you back to it. If the server is not connected yet, the page offers to connect it and then selects the item.
+- **? key** shows the keyboard shortcuts.
+- **Accessible results.** The result is announced to screen readers (status, rows, time). After a click on Run, focus moves to the result; after Ctrl+Enter it stays in the form.
+- **Demo server.** **Try the demo server** (on Servers, in empty views, and in the Servers **⋯** menu) adds **MCPlay demo**, a server that runs inside the page: no network, no setup. Its tools show annotations, nested forms, structured output (valid and broken), images, audio, resource links, progress, cancel, a destructive tool and an `isError` result; it also has resources and prompts. Its URL is `https://demo.mcplay.invalid/mcp`, which MCPlay answers itself.
 - **Connect** shows a spinner and a pulsing status dot while a server is connecting.
-- Error toasts stay longer and any toast closes on click. Failed log entries open by default and every log entry has a **Copy** button.
+- Toasts appear at the bottom left of the content, clear of the actions and the output. Error toasts stay longer and any toast closes on click. Failed log entries open by default and every log entry has a **Copy** button.
 
 ## Servers and authentication
 
@@ -335,6 +349,8 @@ python3 dev/test_jwt.py             # signed key mode
 python3 dev/test_compare.py         # Compare and the scenario grid
 python3 dev/test_id_jag.py          # user via enterprise IdP, protocol version choice
 python3 dev/test_modern.py          # 2026-07-28 transport and the iss check
+python3 dev/test_layout.py          # fixed actions, splitters, shortcuts, cancel (fake server, no mock needed)
+python3 dev/test_features.py        # demo server: forms, validation, history, results, progress, dock, deep links
 ```
 
 Each script prints one `PASS` or `FAIL` line per check and a count at the end. Run `curl localhost:8787/_ctl/reset` between runs if you changed the mock's state by hand. See `dev/README.md` for the mock's test controls.
@@ -360,7 +376,7 @@ Two things are saved somewhere else:
 
 - An **ID-JAG** is kept in memory only. The access token it bought is saved like any other, together with the grant's `sub` and `iss` for display.
 
-Compare scenarios you add are in `localStorage` under `mcplay_v1_scen`. The theme choice is in `localStorage` under `mcplay_theme` (absent means Auto); it holds nothing sensitive and **Reset servers** leaves it alone.
+Compare scenarios you add are in `localStorage` under `mcplay_v1_scen`. Saved arguments (`mcplay_args`) and call history (`mcplay_hist`, with the arguments of each call) are in `localStorage` too and are cleared by **Reset servers**. The layout (list width, splits, traffic panel) is in `mcplay_layout` and survives Reset servers. The theme choice is in `localStorage` under `mcplay_theme` (absent means Auto); it holds nothing sensitive and **Reset servers** leaves it alone.
 
 Use MCPlay as a development tool, not on a shared machine or with production credentials.
 
@@ -398,6 +414,8 @@ Use MCPlay as a development tool, not on a shared machine or with production cre
 
 - Refreshing needs the saved client ID and the server's token endpoint. Tokens are not revoked or introspected (RFC 7662), JWT signatures are not verified, and encrypted (JWE) tokens appear as opaque.
 - Step-up detects HTTP `403` only, not `isError` tool results.
+- The schema check covers a common subset of JSON Schema (see Interface niceties); `if`/`then`, `dependentRequired`, `patternProperties` and remote `$ref`s are not checked.
+- Cancel sends `notifications/cancelled` only on servers with a session; on the stateless `2026-07-28` revision it just closes the request.
 - Client to server only. Server-initiated messages (notifications, sampling, elicitation) are shown in the log when they arrive on a response stream, but are not acted on.
 - No resumable SSE streams (`Last-Event-ID`) and no standalone `GET` stream.
 - Plain HTTP transport only. No stdio servers.

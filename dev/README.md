@@ -25,6 +25,8 @@ python3 dev/test_jwt.py                     # signed key mode (10 checks)
 python3 dev/test_compare.py                 # Compare and the scenario grid (11 checks)
 python3 dev/test_id_jag.py                  # user via enterprise IdP, protocol version choice (49 checks)
 python3 dev/test_modern.py                  # 2026-07-28 transport and the iss check
+python3 dev/test_layout.py                  # fixed actions, splitters, shortcuts, cancel (no mock needed)
+python3 dev/test_features.py                # forms, history, results, progress, dock, deep links (built-in demo server)
 ```
 
 For the JWT bearer grant (`id_jag`) the mock accepts client `forecast-bot` or `mcplay-client` with the same secret or a registered key, and trusts the

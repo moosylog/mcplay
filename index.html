@@ -184,24 +184,11 @@ nav a{border-radius:12px}nav a.on{background:color-mix(in srgb,var(--ac) 18%,tra
 #pal a{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;border-radius:10px;cursor:pointer}
 #pal a.on{background:var(--panel2)}
 :root:not([data-size=phone]) .lp{height:calc(100dvh - 96px)}
-:root:not([data-size=phone]) .browse #tp{height:calc(100dvh - 96px);max-height:none}
-.browse #out .box{max-height:calc(100dvh - 220px)}
 :root[data-size=desktop] #view[data-v=oauth],:root[data-size=wide] #view[data-v=oauth]{display:grid;grid-template-columns:minmax(340px,480px) minmax(0,1fr);gap:0 18px;align-items:start}
 #view[data-v=oauth]>.hd,#view[data-v=oauth]>.empty{grid-column:1/-1}#view[data-v=oauth] .steps{margin:0}
 #view[data-v=token]{columns:520px;column-gap:16px}
 #view[data-v=token]>.hd,#view[data-v=token]>.empty,#view[data-v=token]>.warn{column-span:all}
 #view[data-v=token]>.card{break-inside:avoid;margin:0 0 16px!important}
-/* side by side whenever the view has room (class set by the ResizeObserver): form left, output right, each scrolls alone */
-:root.side .browse{grid-template-columns:clamp(260px,23%,400px) minmax(0,1fr)}
-:root.side .browse #tp:has(>#out){display:grid;grid-template-columns:minmax(260px,2fr) minmax(0,3fr);grid-template-rows:auto auto minmax(0,1fr) auto;gap:10px 20px;overflow:hidden}
-:root.side #tp>*{grid-column:1;min-width:0;min-height:0}
-:root.side #tp>p{max-height:22vh;overflow:auto}
-:root.side #tp>#frm{overflow:auto;padding:3px}
-:root.side #tp>div:not(#frm,#out){align-self:start}
-:root.side #tp>#out{grid-column:2;grid-row:1/span 4;display:flex;flex-direction:column;overflow:auto;border-left:1px solid var(--line);padding-left:20px}
-:root.side #out>.rbar{margin-top:0}
-:root.side #out>.box{flex:1;min-height:0;max-height:none}
-:root.side #out:empty::before{content:'Run it to see the output here.';margin:auto;color:var(--mut)}
 @media(min-width:2400px){body{font-size:16px}}
 :root[data-size=compact] .app{grid-template-columns:76px minmax(0,1fr)}
 :root[data-size=compact] :is(.brand,nav a,.pill,.seg button,#palb){font-size:0;justify-content:center}
@@ -219,12 +206,164 @@ nav a{border-radius:12px}nav a.on{background:color-mix(in srgb,var(--ac) 18%,tra
 :root[data-size=phone] #toast{left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));max-width:none}
 :root[data-size=phone] dialog:not(#pal){width:100%;max-width:100%;margin:auto 0 0;border-radius:22px 22px 0 0}
 @media(pointer:coarse){button,nav a,select,input:not([type=checkbox]){min-height:44px}}
+details.step summary>.mut{min-width:0;overflow-wrap:anywhere}
+/* ---------- fixed actions (phase 1): request bar, response bar, splitters, sticky view headers ---------- */
+main{--mx:clamp(16px,2.2vw,44px);padding-inline:var(--mx)}
+/* every view header stays at the top of the window while the page scrolls */
+.hd{position:sticky;top:0;z-index:8;margin:-24px calc(-1*var(--mx)) 14px;padding:16px var(--mx) 12px;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid transparent;transition:border-color .15s}
+:root.scrolled .hd{border-bottom-color:var(--line)}
+#view>.hd{animation:none}
+button kbd{margin-left:8px;color:inherit;opacity:.75;border-color:color-mix(in srgb,currentColor 40%,transparent);background:transparent;font-size:10.5px;vertical-align:1px}
+@media(pointer:coarse){button kbd{display:none}}
+button.busy{background:var(--panel2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--line)}
+/* tool / resource / prompt pane: bar on top, form and response scroll on their own */
+.browse{grid-template-columns:var(--lpw,minmax(260px,340px)) 6px minmax(0,1fr);gap:16px 5px}
+:root.side .browse{grid-template-columns:var(--lpw,clamp(260px,23%,400px)) 6px minmax(0,1fr)}
+:root.nolist .browse{grid-template-columns:minmax(0,1fr)}:root.nolist .browse>:is(.lp,.splitter){display:none}
+.browse #tp{position:sticky;top:76px;display:grid;gap:10px 0;overflow:hidden;min-width:0;padding:0 16px 16px;
+  grid-template-areas:"bar" "desc" "frm" "spl" "out";grid-template-rows:auto auto var(--tpr,minmax(60px,1fr) 10px minmax(120px,1.25fr))}
+:root:not([data-size=phone]) .lp{height:calc(100dvh - 104px - var(--chrome));top:76px}
+:root:not([data-size=phone]) .browse #tp{height:calc(100dvh - 104px - var(--chrome));max-height:none}
+:root.side .browse #tp{grid-template-areas:"bar bar bar" "desc spl out" "frm spl out";grid-template-rows:auto auto minmax(0,1fr);grid-template-columns:var(--tpc,minmax(240px,2fr) 12px minmax(280px,3fr))}
+#tp>*{min-width:0;min-height:0}
+#tp>p.mut:only-child{padding-top:16px}
+.abar{grid-area:bar;display:flex;align-items:center;gap:10px;margin:0 -16px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.abar .at{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px}
+.abar h3{margin:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abar .at .mut{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;align-items:center;gap:8px;flex:none}
+.abar button.ico{padding:0;width:32px;height:32px;display:grid;place-items:center;flex:none}
+.ptabs{display:none}
+#tp>.desc{grid-area:desc;margin:0;color:var(--mut);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;cursor:pointer}
+#tp>.desc.open{display:block;-webkit-line-clamp:none;max-height:30vh;overflow:auto}
+#tp>.desc:empty{display:none}
+#tp>#frm{grid-area:frm;overflow:auto;padding:3px 6px 3px 3px;scrollbar-width:thin;scrollbar-color:var(--sb) transparent}
+#tp>#out{grid-area:out;display:flex;flex-direction:column;overflow:auto}
+#out>.rbar{margin:0 0 8px;flex:none}
+#out>.box{flex:1;min-height:0;max-height:none}
+#out>.warn{flex:none}
+#out:empty{display:grid;place-items:center;border:1px dashed var(--line);border-radius:12px}
+#out:empty::before{content:attr(data-hint);color:var(--mut);font-size:13px;padding:16px;text-align:center}
+:root.side #tp>#out:empty{margin-top:4px}
+/* splitters: drag, arrow keys, double-click to reset */
+.splitter{grid-area:spl;position:relative;cursor:row-resize;touch-action:none;outline:none}
+.splitter::after{content:'';position:absolute;left:50%;top:50%;width:40px;height:4px;margin:-2px 0 0 -20px;border-radius:9px;background:var(--line);transition:background .12s}
+.splitter:hover::after,.splitter:focus-visible::after,.splitter.drag::after{background:var(--ac)}
+:root.side #tp>.splitter,.browse>.splitter{cursor:col-resize}
+:root.side #tp>.splitter::after,.browse>.splitter::after{width:4px;height:40px;margin:-20px 0 0 -2px}
+.browse>.splitter{grid-area:auto;align-self:stretch;position:sticky;top:76px;height:calc(100dvh - 104px - var(--chrome))}
+.browse>.splitter::after{top:50%}
+body.dragging{user-select:none;cursor:col-resize}body.dragging.rows{cursor:row-resize}
+/* toasts top right, away from the output and its controls */
+/* bottom left of the content: clear of the header actions, the Run button and the response */
+#toast{bottom:16px;right:auto;left:calc(var(--asw,232px) + 16px);max-width:min(420px,calc(100vw - var(--asw,232px) - 32px));z-index:30}
+:root[data-size=compact]{--asw:76px}
+/* phone: actions fixed above the tab bar, Parameters / Response tabs */
+:root[data-size=phone] .browse{grid-template-columns:minmax(0,1fr)}
+:root[data-size=phone] .browse>.splitter,:root[data-size=phone] #lpt,:root[data-size=phone] #tp>.splitter{display:none}
+:root[data-size=phone] .browse #tp{display:flex;flex-direction:column;position:static;height:auto;overflow:visible}
+:root[data-size=phone] .abar{position:sticky;top:64px;z-index:5;border-radius:18px 18px 0 0}
+:root[data-size=phone] .acts{position:fixed;left:0;right:0;bottom:var(--navh,64px);z-index:19;padding:8px 12px;background:color-mix(in srgb,var(--panel) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+:root[data-size=phone] .acts #runb{margin-left:auto;min-width:120px}
+:root[data-size=phone] .ptabs{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
+:root[data-size=phone] .ptabs a{padding:6px 14px;border-radius:99px;color:var(--mut);cursor:pointer;font-size:13px;min-height:36px;display:grid;place-items:center}
+:root[data-size=phone] .ptabs a[aria-selected=true]{background:var(--panel2);color:var(--tx)}
+:root[data-size=phone] #tp[data-pt=r]>:is(.desc,#frm),:root[data-size=phone] #tp[data-pt=p]>#out{display:none}
+:root[data-size=phone] #tp>#out{overflow:visible;min-height:30vh}
+:root[data-size=phone] #out>.rbar{position:sticky;top:120px;z-index:4;background:var(--panel);padding:6px 0}
+:root[data-size=phone] #out>.box{max-height:none}
+:root[data-size=phone] main:has(.acts){padding-bottom:calc(var(--navh,64px) + 84px)}
+:root[data-size=phone] #toast{top:auto;left:12px;right:12px;width:auto;max-width:none;bottom:calc(var(--navh,64px) + 12px);transform:translateY(8px)}:root[data-size=phone] #toast.show{transform:none}
+:root[data-size=phone]:has(.acts) #toast{bottom:calc(var(--navh,64px) + 72px)}
+/* ---------- phase 2 and 3: status bar, traffic panel, editors, history, results ---------- */
+:root{--asw:232px;--chrome:28px}
+:root:not([data-size=phone]) main,:root:not([data-size=phone]) main:has(.browse){padding-bottom:calc(40px + var(--chrome))}
+#toast{bottom:calc(16px + var(--chrome))}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#sbar{position:fixed;left:var(--asw);right:0;bottom:0;height:28px;z-index:25;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+#sbar .sb{background:none;color:var(--mut);border:0;border-radius:6px;padding:2px 8px;font:500 12px/20px var(--sans);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:0;filter:none;max-width:40vw;overflow:hidden;text-overflow:ellipsis}
+#sbar .sb.mono{font:12px/20px var(--mono)}#sbar .sb .mono{font-family:var(--mono)}
+#sbar button.sb:hover,#sbar button.sb.on{background:var(--panel2);color:var(--tx)}
+#sbar .sb.w{color:var(--amber)}#sbar .sb.e,#sbar .sb .e{color:var(--err)}
+#sbar .sp{flex:1}#sbar .dot{width:7px;height:7px}
+#dock{position:fixed;left:var(--asw);right:0;bottom:28px;height:var(--dockh,260px);z-index:24;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;box-shadow:0 -10px 30px var(--shadow)}
+.dgrip{height:6px;margin-top:-3px;cursor:row-resize;flex:none;outline:none;position:relative}.dgrip::after{content:'';position:absolute;left:50%;top:2px;width:40px;height:4px;margin-left:-20px;border-radius:9px;background:var(--line)}.dgrip:hover::after,.dgrip:focus-visible::after{background:var(--ac)}
+.dhd{display:flex;align-items:center;gap:10px;padding:2px 12px 8px;border-bottom:1px solid var(--line);flex:none}
+.dhd input[type=search]{width:220px;margin:0;padding:4px 10px}.dhd .az{display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap}.dhd .az input{width:auto;margin:0}.dhd .sp{flex:1}
+.dls{flex:1;overflow:auto;font-size:12.5px}
+details.dl{border-bottom:1px solid var(--line);padding:3px 12px}details.dl summary{gap:8px}details.dl .tm{font:11.5px var(--mono);flex:none}
+details.dl .lbl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}details.dl.err .lbl{color:var(--err)}
+details.dl.out .arrow{color:var(--ac)}details.dl.in .arrow{color:var(--ok)}details.dl.err .arrow{color:var(--err)}
+details.dl pre{margin:6px 0 6px 22px;max-height:240px;overflow:auto}details.dl [data-copy]{opacity:0}details.dl:hover [data-copy],details.dl [data-copy]:focus-visible{opacity:1}
+:root[data-size=phone] :is(#sbar,#dock){display:none}
+button.sm0{padding:3px 10px;font-size:12px}button.danger-btn{background:var(--err);color:var(--on-err)}
+.badge{display:inline-block;font:500 11px/1.6 var(--sans);border:1px solid var(--line);color:var(--mut);border-radius:99px;padding:0 8px;white-space:nowrap;flex:none}
+.badge.ok{color:var(--ok);border-color:var(--ok-a)}.badge.err{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,transparent)}
+.badge.sm{font-size:10.5px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.abar .at .badge{margin-left:0}
+.abar .seg.mode{flex:none;padding:2px}.abar .seg.mode button{padding:3px 10px;font-size:12px}
+.menu.hist{margin-left:0}.menu.hist>summary{width:auto;padding:0 10px;gap:6px;font:600 12.5px var(--sans);border-radius:99px}
+.hist .pop{width:min(460px,80vw);max-height:60vh;overflow:auto;top:calc(100% + 6px);bottom:auto}
+.pop .ph{font-size:11.5px;color:var(--mut);padding:4px 10px;text-transform:uppercase;letter-spacing:.04em}
+.hrow{display:flex;align-items:center;gap:4px}.hrow>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:8px}.hrow .ha{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.hrow .chip{margin:0}.hrow .mut{font-size:11.5px;white-space:nowrap}
+.hrow>button.ghost{flex:none}
+#frm[data-mode=json]{display:flex;flex-direction:column;gap:6px}
+.jhd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
+#jargs{flex:1;min-height:180px;margin:0;resize:none;font:12.5px/1.5 var(--mono)}
+:root[data-size=phone] #jargs{min-height:40vh}
+.verr{margin:0 0 12px}.verr ul{margin:6px 0 0}
+label .fl{display:block}label .req{color:var(--err)}
+small.help{display:block;margin-top:4px;font-size:12px;color:var(--mut);line-height:1.4}
+label.bad[data-msg]::after{content:attr(data-msg)}
+details.sub{border:1px solid var(--line);border-radius:12px;padding:8px 12px 2px;margin-bottom:10px}
+details.sub>summary{font-size:12.5px;color:var(--mut);margin-bottom:6px}details.sub>summary::before{content:'▾';font-size:10px;transition:transform .15s}details.sub:not([open])>summary::before{transform:rotate(-90deg)}
+details.sub>small.help{margin:-4px 0 8px}
+details.sub.bad{border-color:var(--err)}details.sub.bad::after{content:attr(data-msg);color:var(--err);font-size:11.5px;display:block;margin:0 0 6px}
+.running{display:flex;flex-direction:column;gap:8px;padding:6px 2px}
+.prog{height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;position:relative}
+.prog i{display:block;height:100%;width:0;background:var(--ac);border-radius:99px;transition:width .25s}
+.prog.ind i{width:35%;position:absolute;animation:indet 1.1s ease-in-out infinite}
+@keyframes indet{0%{left:-35%}100%{left:100%}}
+@media(prefers-reduced-motion:reduce){.prog.ind i{animation:none;width:100%;opacity:.4}}
+#out:has(>.running){display:block;border:0}
+.jt{font:12.5px/1.55 var(--mono);color:var(--pre)}
+.jt .kids{padding-left:16px;border-left:1px solid var(--line);margin-left:4px}
+details.jo{margin:0;padding:0;border:0;background:none}
+details.jo>summary{display:block;cursor:pointer;border-radius:4px}details.jo>summary::before{content:'▾';display:inline-block;width:12px;font-size:10px;color:var(--mut);transition:transform .12s}
+details.jo:not([open])>summary::before{transform:rotate(-90deg)}details.jo:not([open])>summary::after{content:' …';color:var(--mut)}
+details.jo>summary:hover{background:var(--row)}
+.jt .lf{padding-left:12px;overflow-wrap:anywhere}.jt .jc{color:var(--mut);font-size:11px;margin-left:8px;font-family:var(--sans)}.jt .jp{color:var(--mut)}
+details.jo[open]>.jp{padding-left:12px}
+.hit{background:var(--mark);border-radius:3px}.cur{outline:2px solid var(--ac);outline-offset:1px}
+tr.miss{display:none}mark.cur{outline:2px solid var(--ac)}
+.rfind{width:150px;margin:0;padding:3px 10px;font-size:12.5px}
+.fcnt{font-size:12px;white-space:nowrap}
+pre.txt{white-space:pre-wrap}
+.media{margin:0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}.media img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:repeating-conic-gradient(var(--panel2) 0 25%,transparent 0 50%) 0 0/16px 16px}.media audio{width:min(420px,100%)}.media figcaption{font-size:12px}
+.rescard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}
+.rh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;font-size:12.5px}.rh .mono{overflow-wrap:anywhere}.rh button{margin-left:auto}
+.rescard .rl:not(:empty){margin-top:8px}.rescard img{max-width:100%}a.dl{color:var(--ac)}.err-t{color:var(--err)}
+.citem+.citem{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}.ctype{font-size:11.5px;color:var(--mut);margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
+.hint{display:flex;align-items:center;gap:16px;justify-content:space-between;padding:14px 16px;margin-bottom:16px;border:1px solid var(--ac-a);border-radius:18px;background:color-mix(in srgb,var(--ac) 9%,var(--panel))}.hint button{flex:none}
+@media(max-width:700px){.hint{flex-direction:column;align-items:stretch}}
+.srvsel{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;color:var(--mut)}.srvsel select{width:auto;margin:0;padding:5px 10px;min-height:0}
+.keys{font-size:13.5px}.keys td{padding:6px 10px;border-bottom:1px solid var(--line)}.keys td:last-child{text-align:right;white-space:nowrap}
+.keys kbd{font-size:12px;padding:1px 6px}
+/* request bar: the name keeps its width, the title and badges give way */
+.abar .at{overflow:hidden}
+.abar .at h3{flex:0 0 auto;max-width:60%}
+.abar .at>.mut{flex:0 100 auto;min-width:0}
+:root[data-size=phone] .abar{flex-wrap:wrap;row-gap:8px}
+:root[data-size=phone] .abar .at{flex:1 1 100%;flex-wrap:wrap;row-gap:4px}
+:root[data-size=phone] .abar .at h3{max-width:100%}
+:root[data-size=phone] .abar .seg.mode button,:root[data-size=phone] .menu.hist>summary{min-height:34px;height:34px}
+:root[data-size=phone] .abar .seg.mode{margin-left:auto}
 </style>
 </head>
 <body>
 <div class="app">
   <aside>
-    <div class="brand"><span class="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="mcplay-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a696fc"/><stop offset="1" stop-color="#5646d8"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#mcplay-g)"/><path d="M232 300 L232 724 L600 512 Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/><path d="M600 512 H724" stroke="#fff" stroke-width="40" stroke-linecap="round"/><circle cx="764" cy="512" r="58" fill="#3ddc97"/></svg></span>MCPlay <small>demo</small></div>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="mcplay-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a696fc"/><stop offset="1" stop-color="#5646d8"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#mcplay-g)"/><path d="M232 300 L232 724 L600 512 Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/><path d="M600 512 H724" stroke="#fff" stroke-width="40" stroke-linecap="round"/><circle cx="764" cy="512" r="58" fill="#3ddc97"/></svg></span>MCPlay <small>Tool</small></div>
     <button type="button" class="ghost" id="palb" title="Search (Ctrl/Cmd+K)">Search<kbd>Ctrl K</kbd></button>
     <nav id="nav"></nav>
     <div class="pill" id="pill"></div>
@@ -237,6 +376,9 @@ nav a{border-radius:12px}nav a.on{background:color-mix(in srgb,var(--ac) 18%,tra
   </aside>
   <main><div id="warn"></div><div id="view"></div></main>
 </div>
+<section id="dock" hidden aria-label="Traffic"></section>
+<footer id="sbar" aria-label="Status"></footer>
+<div id="sr" class="sr" aria-live="polite"></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
 
@@ -254,6 +396,8 @@ function hl(s) {
   }
   return o + esc(s.slice(i));
 }
+const MAC = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
+const KEYR = MAC ? '⌘ ↵' : 'Ctrl ↵', KEYB = MAC ? '⌘ B' : 'Ctrl B';
 const jhtml = d => { if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return esc(d); } } return hl(JSON.stringify(d, null, 2)); };
 /* ---------- server list: servers.json (defaults) + localStorage (user changes) ---------- */
 const LS = 'mcplay_v1', PENDING = 'mcplay_pending', CC = 'mcplay_cc_', SERVERS_URL = 'servers.json';
@@ -262,7 +406,12 @@ let S = { active: '', servers: [], deleted: [] }, DEFAULTS = [], loadErr = '';
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } },
   save() { localStorage.setItem(LS, JSON.stringify(S)); },
-  clearAll() { localStorage.removeItem(LS); localStorage.removeItem(PENDING); localStorage.removeItem(LS + '_scen'); store.secret.clear(); store.key.clear(); },
+  clearAll() { localStorage.removeItem(LS); localStorage.removeItem(PENDING); localStorage.removeItem(LS + '_scen'); store.ui.del('args'); store.ui.del('hist'); store.secret.clear(); store.key.clear(); },
+  ui: { // interface state: layout, traffic panel, saved arguments, call history. Reset servers clears arguments and history, not the layout.
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem('mcplay_' + k)); return v ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('mcplay_' + k, JSON.stringify(v)); } catch {} },
+    del(k) { try { localStorage.removeItem('mcplay_' + k); } catch {} },
+  },
   pending: { // OAuth flow state that has to survive the redirect to the authorization server
     get: () => JSON.parse(localStorage.getItem(PENDING) || 'null'),
     set: v => localStorage.setItem(PENDING, JSON.stringify(v)),
@@ -332,7 +481,7 @@ const live = {}, connecting = {}; let rpcId = 1, logs = [], view = 'servers', se
 const cur = () => live[S.active]?.info ? live[S.active] : null;
 const liveIds = () => Object.keys(live).filter(k => live[k].info);
 const sname = id => S.servers.find(x => x.id === id)?.name || id;
-const liveSel = () => liveIds().length > 1 ? `<select style="width:auto;margin:0" onchange="S.active=this.value;save();render()">${liveIds().map(k => `<option value="${k}" ${k === S.active ? 'selected' : ''}>${esc(sname(k))}</option>`).join('')}</select>` : '';
+const liveSel = () => liveIds().length ? `<label class="srvsel" title="Server for this view. Tools with the same name stay selected when you switch."><i class="dot ok"></i><span class="mut">Server</span><select aria-label="Server" onchange="S.active=this.value;save();render()">${liveIds().map(k => `<option value="${k}" ${k === S.active ? 'selected' : ''}>${esc(sname(k))}</option>`).join('')}</select></label>` : '';
 
 /* ---------- shell ---------- */
 const NAV = [['servers','◉','Servers'],['tools','⚒','Tools'],['resources','▦','Resources'],['prompts','✎','Prompts'],['compare','⇄','Compare'],['oauth','⚿','OAuth debugger'],['token','◈','Token inspector'],['logs','≡','Logs']];
@@ -341,6 +490,7 @@ function nav() {
     const n = k === 'logs' ? logs.length : k === 'token' ? (srv() && isDead(srv()) ? '!' : 0) : cur() && cur()[k] ? cur()[k].length : 0;
     return `<a tabindex="0" data-v="${k}" class="${view === k ? 'on' : ''}" title="${l} (Alt+${NAV.findIndex(x => x[0] === k) + 1})"><span>${i}</span>${l}${n ? `<em>${n}</em>` : ''}<kbd>${NAV.findIndex(x => x[0] === k) + 1}</kbd></a>`;
   }).join('');
+  sbar();
   const L = liveIds(); $('#pill').title = 'Go to Servers'; $('#pill').innerHTML = Object.keys(connecting).length && !L.length ? '<i class="dot busy"></i>Connecting…' : L.length ? `<i class="dot ok"></i>${L.length > 1 ? L.length + ' connected' : esc(sname(L[0]))}` : '<i class="dot"></i>Not connected';
 }
 $('#nav').onclick = e => { const a = e.target.closest('a'); if (a) go(a.dataset.v); };
@@ -378,12 +528,14 @@ function render() {
   $('#warn').innerHTML = (file ? '<div class="warn">Opened via file:// — <code>servers.json</code> cannot be loaded and OAuth redirects need http(s). Run <code>npx serve -l 8080 .</code> in this folder and open <code>http://localhost:8080/index.html</code>.</div>' : '')
     + (loadErr && !file ? `<div class="warn">Could not load <code>${esc(new URL(SERVERS_URL, location.href).href)}</code> (${esc(loadErr)}). Only servers saved in this browser are shown.</div>` : '');
   ({ servers: vServers, tools: () => vBrowse('tools'), resources: () => vBrowse('resources'), prompts: () => vBrowse('prompts'), compare: vCompare, oauth: vOAuth, token: vToken, logs: vLogs })[view]();
+  setHash();
 }
 function toast(m, t = '') { const e = $('#toast'); e.textContent = m; e.className = 'show ' + t; e.setAttribute('role', t === 'err' ? 'alert' : 'status'); clearTimeout(toast.t); toast.t = setTimeout(() => e.className = '', t === 'err' ? 9000 : 4000); }
 $('#toast').onclick = e => e.currentTarget.className = '';
 const copyText = (t, m = 'Copied') => navigator.clipboard.writeText(t).then(() => toast(m, 'ok'), () => toast('Could not copy to the clipboard.', 'err'));
-function log(dir, label, data) { logs.unshift({ t: new Date().toLocaleTimeString(), dir, label, data }); if (logs.length > 300) logs.pop(); view === 'logs' ? vLogs() : nav(); }
-const empty = k => $('#view').innerHTML = `<div class="empty"><div class="ico">&#9889;</div><h2>No server connected</h2><p>Connect a server to browse its ${k}.</p><button onclick="go('servers')">Open servers</button></div>`;
+let logN = 0;
+function log(dir, label, data) { logs.unshift({ n: ++logN, t: new Date().toLocaleTimeString(), dir, label, data }); if (logs.length > 300) logs.pop(); view === 'logs' ? vLogs() : nav(); dockSoon(); }
+const empty = k => { const s = srv(); $('#view').innerHTML = `<div class="empty"><div class="ico">&#9889;</div><h2>No server connected</h2><p>Connect a server to browse its ${k}.</p><div class="row g" style="justify-content:center">${s ? `<button onclick="start('${s.id}')">Connect ${esc(s.name)}</button>` : ''}${s?.url === DEMO ? '' : `<button class="${s ? 'ghost' : ''}" onclick="tryDemo()">Try the demo server</button>`}<button class="ghost" onclick="go('servers')">Open servers</button></div></div>`; };
 
 /* ---------- tokens: decode, expiry, refresh, step-up ---------- */
 const TOK0 = { token: '', refresh: '', exp: 0, grant: null, expired: false, challenge: null, requested: '' };
@@ -959,26 +1111,37 @@ async function readSSE(r, want, onMsg) {
   if (hit) rd.cancel().catch(() => {});
   return hit;
 }
-async function rpc(method, params, notify, id = S.active, retried) {
-  const s = S.servers.find(x => x.id === id), L = live[id] || (live[id] = { id, sess: null });
-  await authOf(s).prepare?.(s);
+/* Headers and body of one JSON-RPC request, exactly as rpc sends it (rpc also logs it). */
+function reqOf(s, L, method, params, rid) {
   const h = hdrs(s, L, method === 'initialize');
   if (L.modern) {
     h['Mcp-Method'] = method;
     const name = params?.name ?? params?.uri; if (name != null) h['Mcp-Name'] = hval(name);
     if (method === 'tools/call') paramHdrs(L.tools?.find(t => t.name === params.name)?.inputSchema, params.arguments, h);
-    params = { ...params, _meta: { [MK + 'protocolVersion']: MODERN, [MK + 'clientInfo']: CLIENT, [MK + 'clientCapabilities']: authOf(s).capabilities || {} } };
+    params = { ...params, _meta: { ...params?._meta, [MK + 'protocolVersion']: MODERN, [MK + 'clientInfo']: CLIENT, [MK + 'clientCapabilities']: authOf(s).capabilities || {} } };
   }
-  const body = { jsonrpc: '2.0', method, ...(notify ? {} : { id: rpcId++ }), ...(params ? { params } : {}) };
+  return { h, body: { jsonrpc: '2.0', method, ...(rid == null ? {} : { id: rid }), ...(params ? { params } : {}) } };
+}
+/* notifications/progress handlers by progressToken, and the last finished call (status bar) */
+const progressH = {}; let lastCall = null;
+async function rpc(method, params, notify, id = S.active, retried, signal) {
+  const s = S.servers.find(x => x.id === id), L = live[id] || (live[id] = { id, sess: null });
+  await authOf(s).prepare?.(s);
+  const { h, body } = reqOf(s, L, method, params, notify ? null : rpcId++);
   log('out', s.name + ' · ' + method, { request: 'POST ' + s.url, headers: showH(h), body });
   const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
-  const r = await fetch(s.url, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  /* Cancel: aborting the fetch closes the request. A session-based server is also told with notifications/cancelled. */
+  const onAbort = () => { log('err', `${s.name} · ${method} cancelled after ${ms()} ms`, { requestId: body.id }); if (!L.modern && L.sess) rpc('notifications/cancelled', { requestId: body.id, reason: 'Cancelled by the user in MCPlay' }, true, id).catch(() => {}); };
+  if (signal && !notify) signal.addEventListener('abort', onAbort, { once: true });
+  let okCall = false;
+  try {
+  const r = await net(s.url, { method: 'POST', headers: h, body: JSON.stringify(body), signal });
   if (!L.modern) L.sess = r.headers.get('Mcp-Session-Id') || L.sess;
   if (notify) { if (!r.ok) log('err', `${s.name} · ${method} HTTP ${r.status}`, await r.text()); else r.body?.cancel().catch(() => {}); return; }
   if (!r.ok) {
     const txt = await r.text(), www = r.headers.get('WWW-Authenticate');
     log('err', `${s.name} · ${method} HTTP ${r.status}`, www ? { 'WWW-Authenticate': www, body: txt } : txt);
-    if (r.status === 401 && !retried && await authOf(s).onUnauthorized?.(s, 'after 401')) return rpc(method, params, notify, id, true);
+    if (r.status === 401 && !retried && await authOf(s).onUnauthorized?.(s, 'after 401')) { signal?.removeEventListener('abort', onAbort); return rpc(method, params, notify, id, true, signal); }
     const e = new Error(`HTTP ${r.status}: ${txt.slice(0, 200)}`); e.status = r.status; e.www = www;
     try { e.rpc = JSON.parse(txt).error; } catch {}
     if (authOf(s).tracksChallenge && (r.status === 401 || r.status === 403)) authFailed(s, r.status, www, txt, method, params, e);
@@ -986,12 +1149,17 @@ async function rpc(method, params, notify, id = S.active, retried) {
   }
   let msg;
   if ((r.headers.get('content-type') || '').includes('event-stream'))
-    msg = await readSSE(r, body.id, m => log('in', `${s.name} · ${method} · SSE event${m.id === body.id && !m.method ? '' : ' (' + (m.method || 'other') + ')'} · ${ms()} ms`, m));
+    msg = await readSSE(r, body.id, m => { log('in', `${s.name} · ${method} · SSE event${m.id === body.id && !m.method ? '' : ' (' + (m.method || 'other') + ')'} · ${ms()} ms`, m); if (m.method === 'notifications/progress') progressH[m.params?.progressToken]?.(m.params); });
   else { msg = JSON.parse(await r.text()); log('in', `${s.name} · ${method} (${ms()} ms)`, msg); }
   if (!msg) throw new Error('Empty response');
   if (msg.error) throw Object.assign(new Error(msg.error.message || JSON.stringify(msg.error)), { rpc: msg.error });
   if (msg.result?.resultType === 'input_required') throw new Error('The server asked for more input (multi round-trip request), which MCPlay does not support yet.');
+  okCall = !msg.result?.isError;
   return msg.result;
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    if (!notify && !retried && !/^(initialize|server\/discover)$/.test(method)) { lastCall = { method, name: params?.name ?? params?.uri, ms: ms(), ok: okCall, server: s.name }; sbar(); }
+  }
 }
 /* Ends the server-side session. Headers are built before the first await, so callers can
    clear the token or drop live[id] right after calling this without awaiting it. */
@@ -1001,7 +1169,7 @@ async function endSession(id) {
   const h = hdrs(s, L, false); delete h['Content-Type']; delete h.Accept;
   log('out', s.name + ' · DELETE session', { request: 'DELETE ' + s.url, headers: showH(h) });
   try {
-    const r = await fetch(s.url, { method: 'DELETE', headers: h });
+    const r = await net(s.url, { method: 'DELETE', headers: h });
     log(r.ok ? 'in' : 'err', `${s.name} · DELETE session HTTP ${r.status}`, r.status === 405 ? 'Server does not allow client-initiated termination (405), which the spec permits.' : await r.text().catch(() => ''));
   } catch (e) { log('err', s.name + ' · DELETE session failed', e.message); }
 }
@@ -1049,7 +1217,7 @@ async function connect(id = S.active, quiet) {
       } catch { if (L[k].length) partial.push(k); }
     }));
     toast(partial.length ? `Connected: ${s.name}, but the ${partial.join(' and ')} list is incomplete. See Logs.` : `Connected: ${s.name} (MCP ${live[id].ver})`, partial.length ? 'err' : 'ok');
-    delete connecting[id]; quiet ? render() : (S.active = id, go('tools'));
+    delete connecting[id]; quiet ? render() : (S.active = id, go(linkTo?.k || (['tools', 'resources', 'prompts'].includes(view) && view !== 'tools' && L[view]?.length ? view : 'tools')));
     return true;
   } catch (e) {
     endSession(id); delete live[id]; delete connecting[id];
@@ -1304,7 +1472,7 @@ function jagTag(s) {
 function copyUrl(id) { const s = S.servers.find(x => x.id === id); navigator.clipboard.writeText(s.url).then(() => toast('URL copied', 'ok'), () => toast('Could not copy. Select the URL in the Edit dialog instead.', 'err')); }
 function vServers() {
   $('#view').innerHTML = `<div class="hd"><h2>Servers</h2><div class="row g"><button class="ghost" onclick="connectAll()">Connect all</button><button onclick="edit()">Add server</button>
-    <details class="menu" style="margin-left:0"><summary aria-label="More server actions" title="More actions">&#8943;</summary><div class="pop">${mi('Disconnect all', 'discAll()', '', 'End every open session and forget the tokens')}<hr>${mi('Reset servers', 'resetServers()', 'danger', 'Clear saved changes and reload ' + SERVERS_URL)}</div></details></div></div>${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid srvs">${S.servers.map(srvCard).join('')}</div>`;
+    <details class="menu" style="margin-left:0"><summary aria-label="More server actions" title="More actions">&#8943;</summary><div class="pop">${mi('Disconnect all', 'discAll()', '', 'End every open session and forget the tokens')}${mi('Add the demo server', 'tryDemo()', '', 'A server that runs inside this page, to try every feature')}<hr>${mi('Reset servers', 'resetServers()', 'danger', 'Clear saved changes and reload ' + SERVERS_URL)}</div></details></div></div>${!liveIds().length && !S.servers.some(x => x.url === DEMO) ? `<div class="hint"><div><b>New to MCPlay?</b> Try the built-in demo server. It runs inside this page, needs no setup, and shows tool annotations, progress, cancellation, images, audio, structured output and a destructive tool.</div><button onclick="tryDemo()">Try the demo server</button></div>` : ''}${S.servers.length ? '' : `<p class="mut">No servers yet. Add one, or list them in <code>${SERVERS_URL}</code> and press Reset servers.</p>`}<div class="grid srvs">${S.servers.map(srvCard).join('')}</div>`;
 }
 function edit(id) {
   const s = S.servers.find(x => x.id === id) || { name: '', url: '', auth: 'oauth', scopes: '', token: '' };
@@ -1398,13 +1566,14 @@ function itemRow(k, { x, i }, terms) {
   const at = Math.min(...terms.map(t => low.indexOf(t)).filter(n => n >= 0));
   const snip = at > 40 && at < Infinity ? '…' + d.slice(at - 20) : d; // keep the matched word visible
   const hit = v => terms.some(t => v.toLowerCase().includes(t)), par = paramsOf(x).filter(hit);
-  return `<div class="item ${sel[k] === x ? 'on' : ''}" role="option" aria-selected="${sel[k] === x}" id="it${i}" data-i="${i}" title="${esc(labelOf(x))}"><b class="mono">${mark(labelOf(x), terms)}</b><p>${mark(snip, terms)}</p>${par.length ? `<p>Parameter: ${mark(par.join(', '), terms)}</p>` : ''}${x.uri && x.description && hit(x.uri) ? `<p>${mark(x.uri, terms)}</p>` : ''}</div>`;
+  return `<div class="item ${sel[k] === x ? 'on' : ''}" role="option" aria-selected="${sel[k] === x}" id="it${i}" data-i="${i}" title="${esc(labelOf(x))}"><b class="mono">${mark(labelOf(x), terms)}</b>${k === 'tools' ? annBadges(x, true) : ''}<p>${mark(snip, terms)}</p>${par.length ? `<p>Parameter: ${mark(par.join(', '), terms)}</p>` : ''}${x.uri && x.description && hit(x.uri) ? `<p>${mark(x.uri, terms)}</p>` : ''}</div>`;
 }
 function vBrowse(k) {
   if (!cur()) return empty(k);
   const all = cur()[k], f = find(k), gs = groupsOf(k), title = k[0].toUpperCase() + k.slice(1);
   const rest = all.length - gs.reduce((n, g) => n + g[1], 0);
-  if (!all.includes(sel[k])) delete sel[k];
+  if (!all.includes(sel[k])) { const want = linkTo?.k === k ? linkTo.item : sel[k] && keyOf(k, sel[k]); const hit = want != null && all.find(x => keyOf(k, x) === want); if (hit) sel[k] = hit; else delete sel[k]; }
+  if (linkTo?.k === k) linkTo = null;
   if (f.g && f.g !== '~' && !gs.some(g => g[0] === f.g)) f.g = '';
   const head = `<div class="hd"><h2>${title}</h2>${liveSel()}</div>`;
   if (!all.length) return $('#view').innerHTML = head + `<p class="mut">This server exposes no ${k}.</p>`;
@@ -1413,7 +1582,7 @@ function vBrowse(k) {
     <input id="q" type="search" role="combobox" aria-expanded="true" aria-controls="ls" aria-label="Search ${k}" placeholder="Search ${k} (press /)" autocomplete="off" spellcheck="false" value="${esc(f.q)}">
     <div class="row">${gs.length > 1 ? `<select id="grp" aria-label="Filter by prefix">${opt('', 'All prefixes')}${gs.map(([g, n]) => opt(g, `${g} (${n})`)).join('')}${rest ? opt('~', `Other (${rest})`) : ''}</select>` : ''}<label class="az"><input type="checkbox" id="az" ${f.az ? 'checked' : ''}>Sort A–Z</label></div>
     <div class="mut cnt"><span id="cnt" aria-live="polite"></span><button type="button" class="link" id="clr">Clear filters</button></div>
-    <div id="ls" role="listbox" aria-label="${title}"></div></div><div class="card" id="tp"></div></div>`;
+    <div id="ls" role="listbox" aria-label="${title}"></div></div>${splitter('list', 'Resize the list')}<div class="card" id="tp"></div></div>`;
   $('#q').oninput = e => { f.q = e.target.value; listItems(k); };
   $('#q').onkeydown = e => searchKeys(e, k);
   if ($('#grp')) $('#grp').onchange = e => { f.g = e.target.value; listItems(k); };
@@ -1434,7 +1603,7 @@ function choose(k, i, clicked) {
   sel[k] = cur()[k][i];
   document.querySelectorAll('#ls .item').forEach(el => { const on = +el.dataset.i === i; el.classList.toggle('on', on); el.setAttribute('aria-selected', on); if (on) el.scrollIntoView({ block: 'nearest' }); });
   $('#q').setAttribute('aria-activedescendant', 'it' + i);
-  detail(k); $('#tp').scrollTop = 0;
+  detail(k); $('#tp').scrollTop = 0; setHash();
   if (clicked && matchMedia('(max-width:800px)').matches) $('#tp').scrollIntoView();
 }
 function searchKeys(e, k) {
@@ -1447,81 +1616,432 @@ function searchKeys(e, k) {
   const n = at < 0 ? 0 : Math.max(0, Math.min(els.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
   choose(k, +els[n].dataset.i);
 }
-document.addEventListener('keydown', e => { if (e.key === '/' && $('#q') && !$('#dlg').open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); $('#q').focus(); $('#q').select(); } });
-function field(k, p, req) {
-  const ty = p.type || 'string', d = `data-k="${esc(k)}" data-t="${esc(ty)}"${req ? ' data-req' : ''}`, ph = esc(p.description || '');
+document.addEventListener('keydown', e => { if (e.key === '/' && $('#q') && !$('#dlg').open && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); if (layout.nolist) { layout.nolist = false; saveLayout(); } $('#q').focus(); $('#q').select(); } });
+/* ---------- forms from a JSON Schema: nested objects, defaults, examples; a small validator for inline errors ---------- */
+let fRoot = null; // schema that $refs resolve against while a form is built
+function deref(p, root) {
+  for (let i = 0; p && p.$ref && i < 10; i++) { const m = /^#\/(\$defs|definitions)\/(.+)$/.exec(p.$ref); p = m ? root?.[m[1]]?.[decodeURIComponent(m[2])] : null; }
+  return p && typeof p === 'object' ? p : {};
+}
+/* one form field per property: refs resolved, a single type, a nullable anyOf reduced to its non-null branch */
+function norm(p, root) {
+  p = deref(p, root);
+  const alt = !p.type && (p.anyOf || p.oneOf);
+  if (alt) { const nn = alt.map(x => deref(x, root)).filter(x => x.type !== 'null'); if (nn.length === 1) p = { ...nn[0], title: p.title ?? nn[0].title, description: p.description ?? nn[0].description, default: p.default ?? nn[0].default }; }
+  let ty = Array.isArray(p.type) ? p.type.find(t => t !== 'null') || 'string' : p.type;
+  if (!ty) ty = p.properties ? 'object' : p.items ? 'array' : p.enum ? (p.enum.every(v => typeof v === 'number') ? 'number' : 'string') : 'any';
+  return { ...p, type: ty };
+}
+const shown = v => v === undefined ? '' : typeof v === 'object' && v !== null ? JSON.stringify(v, null, 2) : String(v);
+function field(k, p0, req, path = [k], depth = 0) {
+  const p = norm(p0, fRoot), ty = p.type, dp = esc(JSON.stringify(path)), dv = p.default, eg = p.examples?.[0] ?? p.example;
+  const d = `data-k="${esc(k)}" data-t="${esc(ty)}" data-path="${dp}"${req ? ' data-req' : ''}`;
+  const lab = `<span class="fl">${esc(p.title && p.title !== k ? `${p.title} (${k})` : k)}${req ? ' <b class="req" title="Required">*</b>' : ''} <span class="mut">${esc(ty === 'any' ? 'any JSON' : ty)}${p.format ? ' · ' + esc(p.format) : ''}</span></span>`;
+  const lim = [p.minimum != null && 'min ' + p.minimum, p.maximum != null && 'max ' + p.maximum, p.minLength != null && 'min length ' + p.minLength, p.maxLength != null && 'max length ' + p.maxLength, dv !== undefined && 'default ' + shown(dv)].filter(Boolean).join(' · ');
+  const help = p.description || lim ? `<small class="help">${esc(p.description || '')}${p.description && lim ? ' · ' : ''}${lim ? `<span class="mut">${esc(lim)}</span>` : ''}</small>` : '';
+  if (ty === 'object' && p.properties && depth < 4) {
+    const rq = p.required || [];
+    return `<details class="sub" open data-obj="${dp}"${req ? ' data-req' : ''}><summary>${lab}</summary>${help}<div class="subf">${Object.keys(p.properties).map(c => field(c, p.properties[c], rq.includes(c), [...path, c], depth + 1)).join('')}</div></details>`;
+  }
+  const ph = esc(shown(eg ?? ''));
   let el;
-  if (p.enum) el = `<select ${d}>${req ? '' : '<option value=""></option>'}${p.enum.map(v => `<option>${esc(v)}</option>`).join('')}</select>`;
-  else if (ty === 'boolean') el = `<select ${d}><option value=""></option><option>true</option><option>false</option></select>`;
-  else if (ty === 'object' || ty === 'array') el = `<textarea ${d} class="mono" rows="3" placeholder="JSON ${ph}"></textarea>`;
-  else el = `<input ${d} ${ty === 'number' || ty === 'integer' ? 'type="number" step="any"' : ''} placeholder="${ph}">`;
-  return `<label>${esc(k)}${req ? ' *' : ''} <span class="mut">(${esc(ty)})</span>${el}</label>`;
+  if (p.enum) el = `<select ${d}>${req ? '' : '<option value=""></option>'}${p.enum.map(v => `<option ${v === dv ? 'selected' : ''} value="${esc(shown(v))}">${esc(shown(v))}</option>`).join('')}</select>`;
+  else if (ty === 'boolean') el = `<select ${d}><option value=""></option><option ${dv === true ? 'selected' : ''}>true</option><option ${dv === false ? 'selected' : ''}>false</option></select>`;
+  else if (ty === 'object' || ty === 'array' || ty === 'any') el = `<textarea ${d} class="mono" rows="3" spellcheck="false" placeholder="${ph || (ty === 'array' ? '[ ]' : ty === 'object' ? '{ }' : 'JSON, or plain text')}">${esc(shown(dv))}</textarea>`;
+  else el = `<input ${d}${ty === 'number' || ty === 'integer' ? ' inputmode="decimal"' : ''} placeholder="${ph}" value="${esc(shown(dv))}" autocomplete="off" spellcheck="false">`;
+  return `<label>${lab}${el}${help}</label>`;
 }
-function pane() {
-  const tool = sel.tools;
-  const pr = tool.inputSchema?.properties || {}, rq = tool.inputSchema?.required || [];
-  $('#tp').innerHTML = `<h3 class="mono">${esc(tool.name)}</h3><p class="mut" style="margin:0">${esc(tool.description || '')}</p>
-  <div id="frm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
-  <div class="runr"><button id="runb" onclick="run()">Run tool</button><span class="mut"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span></div><div id="out"></div>`;
-  $('#frm').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } };
-  $('#frm').oninput = e => e.target.closest('label')?.classList.remove('bad');
-}
-function collect(sel) {
+const pathOf = e => e.dataset.path ? JSON.parse(e.dataset.path) : [e.dataset.k];
+function setPath(o, path, v) { path.slice(0, -1).forEach(k => o = o[k] && typeof o[k] === 'object' ? o[k] : (o[k] = {})); o[path[path.length - 1]] = v; }
+const getPath = (o, path) => path.reduce((x, k) => x == null ? undefined : x[k], o);
+/* Reads a form into an arguments object. Without errs a bad JSON field throws; with errs, problems are collected per field. */
+function collect(sel, errs) {
   const a = {};
   document.querySelectorAll(sel + ' [data-k]').forEach(e => {
     const v = e.value.trim(); if (v === '') return; const t = e.dataset.t;
-    a[e.dataset.k] = t === 'number' || t === 'integer' ? Number(v) : t === 'boolean' ? v === 'true' : t === 'object' || t === 'array' ? JSON.parse(v) : v;
+    let x;
+    if (t === 'number' || t === 'integer') { x = Number(v); if (!Number.isFinite(x)) { if (!errs) throw new Error(`${e.dataset.k} is not a number`); return errs.push({ path: pathOf(e), msg: 'Not a number' }); } }
+    else if (t === 'boolean') x = v === 'true';
+    else if (t === 'object' || t === 'array') { try { x = JSON.parse(v); } catch (er) { if (!errs) throw er; return errs.push({ path: pathOf(e), msg: 'Not valid JSON' }); } }
+    else if (t === 'any') { try { x = JSON.parse(v); } catch { x = v; } }
+    else x = v;
+    setPath(a, pathOf(e), x);
   });
   return a;
 }
-async function run() {
-  let a; try { a = collect('#frm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
+/* Puts an arguments object into a form; returns the paths that have no field (dropped) */
+function fill(sel, args) {
+  const els = [...document.querySelectorAll(sel + ' [data-k]')], have = els.map(e => JSON.stringify(pathOf(e)));
+  els.forEach(e => { const v = getPath(args, pathOf(e)); e.value = v === undefined ? '' : e.dataset.t === 'any' && typeof v === 'string' ? v : shown(v); });
+  const out = [], walk = (o, p) => { if (have.includes(JSON.stringify(p))) return; if (o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length) Object.entries(o).forEach(([k, v]) => walk(v, [...p, k])); else out.push(p.join('.')); };
+  Object.entries(args || {}).forEach(([k, v]) => walk(v, [k]));
+  return out;
+}
+/* Default values from a schema (for a JSON editor that starts from the schema) */
+function defaultsOf(sch, root = sch, depth = 0) {
+  sch = norm(sch, root);
+  if (sch.default !== undefined) return sch.default;
+  if (sch.type === 'object' && sch.properties && depth < 4) { const o = {}; for (const [k, p] of Object.entries(sch.properties)) { const v = defaultsOf(p, root, depth + 1); if (v !== undefined && !(typeof v === 'object' && v && !Object.keys(v).length)) o[k] = v; } return o; }
+}
+const jtype = v => v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v;
+/* A JSON Schema subset: type, enum, const, properties, required, additionalProperties, items, any/one/allOf, $ref, ranges, lengths, pattern, format */
+function vErrs(sch, v, root = sch, path = [], out = []) {
+  if (sch === true || sch == null) return out; if (sch === false) { out.push({ path, msg: 'Not allowed' }); return out; }
+  sch = deref(sch, root); const add = msg => out.push({ path, msg });
+  const alts = sch.anyOf || sch.oneOf;
+  if (alts && !alts.some(x => !vErrs(x, v, root, path, []).length)) add('Does not match any of the allowed shapes');
+  (sch.allOf || []).forEach(x => vErrs(x, v, root, path, out));
+  if (sch.const !== undefined && JSON.stringify(v) !== JSON.stringify(sch.const)) add('Must be ' + JSON.stringify(sch.const));
+  if (sch.enum && !sch.enum.some(x => JSON.stringify(x) === JSON.stringify(v))) add('Must be one of ' + sch.enum.map(x => JSON.stringify(x)).join(', '));
+  const ty = jtype(v), ts = sch.type == null ? null : [].concat(sch.type);
+  if (ts && !ts.some(t => t === ty || (t === 'number' && ty === 'integer'))) { add(`Expected ${ts.join(' or ')}, got ${ty === 'integer' ? 'number' : ty}`); return out; }
+  if (ty === 'object') {
+    (sch.required || []).forEach(k => { if (!(k in v)) out.push({ path: [...path, k], msg: 'Required' }); });
+    const pr = sch.properties || {}, ap = sch.additionalProperties;
+    for (const [k, x] of Object.entries(v)) {
+      if (pr[k]) vErrs(pr[k], x, root, [...path, k], out);
+      else if (ap === false) out.push({ path: [...path, k], msg: 'Not in the schema (additionalProperties is false)' });
+      else if (ap && typeof ap === 'object') vErrs(ap, x, root, [...path, k], out);
+    }
+  } else if (ty === 'array') {
+    if (sch.minItems != null && v.length < sch.minItems) add(`At least ${sch.minItems} items`);
+    if (sch.maxItems != null && v.length > sch.maxItems) add(`At most ${sch.maxItems} items`);
+    if (sch.items && typeof sch.items === 'object' && !Array.isArray(sch.items)) v.forEach((x, i) => vErrs(sch.items, x, root, [...path, i], out));
+  } else if (ty === 'string') {
+    if (sch.minLength != null && [...v].length < sch.minLength) add(`At least ${sch.minLength} characters`);
+    if (sch.maxLength != null && [...v].length > sch.maxLength) add(`At most ${sch.maxLength} characters`);
+    if (sch.pattern) { try { if (!new RegExp(sch.pattern, 'u').test(v)) add('Must match ' + sch.pattern); } catch {} }
+    const f = sch.format, bad = f === 'email' ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) : f === 'uri' || f === 'url' ? !URL.canParse?.(v) : f === 'date' ? !/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v)) : f === 'date-time' ? !/^\d{4}-\d{2}-\d{2}T/.test(v) || isNaN(Date.parse(v)) : false;
+    if (bad) add('Not a valid ' + f);
+  } else if (ty === 'number' || ty === 'integer') {
+    if (sch.minimum != null && v < sch.minimum) add('Must be at least ' + sch.minimum);
+    if (sch.maximum != null && v > sch.maximum) add('Must be at most ' + sch.maximum);
+    if (typeof sch.exclusiveMinimum === 'number' && v <= sch.exclusiveMinimum) add('Must be more than ' + sch.exclusiveMinimum);
+    if (typeof sch.exclusiveMaximum === 'number' && v >= sch.exclusiveMaximum) add('Must be less than ' + sch.exclusiveMaximum);
+    if (sch.multipleOf && Math.abs(v / sch.multipleOf - Math.round(v / sch.multipleOf)) > 1e-9) add('Must be a multiple of ' + sch.multipleOf);
+  }
+  return out;
+}
+const pathTxt = p => p.length ? p.join('.') : '(arguments)';
+/* The request bar: name on the left, the main action on the right, always in the same place. */
+function actionBar(name, sub, label, fn, tip, extra = '', badges = '') {
+  return `<div class="abar"><button type="button" class="ghost ico" id="lpt" onclick="toggleList()" title="Show or hide the list (${KEYB})" aria-label="Show or hide the list"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+  <div class="at"><h3 class="mono" title="${esc(name)}">${esc(name)}</h3>${sub ? `<span class="mut" title="${esc(sub)}">${esc(sub)}</span>` : ''}${badges}</div>${extra}
+  <div class="acts"><div class="ptabs" role="tablist" aria-label="Show"><a role="tab" data-pt="p" onclick="setPt('p')">Parameters</a><a role="tab" data-pt="r" onclick="setPt('r')">Response</a></div>
+  <button id="runb" data-primary onclick="${fn}" title="${esc(tip)} (${KEYR})">${esc(label)}<kbd>${KEYR}</kbd></button></div></div>`;
+}
+const paneTail = () => `${splitter('pane', 'Resize the form and the response')}<div id="out" data-hint="Press Run or ${KEYR} to see the response here."></div>`;
+function setPt(t) {
+  const tp = $('#tp'); if (!tp) return;
+  tp.dataset.pt = t; tp.querySelectorAll('.ptabs a').forEach(a => a.setAttribute('aria-selected', String(a.dataset.pt === t)));
+}
+/* ---------- tool annotations (MCP hints), saved arguments, history ---------- */
+const ANN = [['readOnlyHint', true, 'read-only', 'ok', 'Does not change anything (readOnlyHint)'], ['destructiveHint', true, 'destructive', 'err', 'May delete or overwrite data (destructiveHint). MCPlay asks before running it.'], ['idempotentHint', true, 'idempotent', '', 'Calling it again with the same arguments has no further effect (idempotentHint)'], ['openWorldHint', true, 'open world', '', 'Talks to systems outside the server (openWorldHint)'], ['openWorldHint', false, 'closed world', '', 'Only touches the server\'s own data (openWorldHint: false)']];
+/* Only hints the server states are shown: unset hints have defaults in the spec, but showing those on every tool is noise. */
+const isDestructive = t => t?.annotations?.destructiveHint === true && t.annotations.readOnlyHint !== true;
+const annBadges = (t, sm) => { const a = t?.annotations || {}; return ANN.filter(([k, v]) => a[k] === v && !(k === 'destructiveHint' && a.readOnlyHint)).map(([, , l, c, tip]) => `<span class="badge ${c}${sm ? ' sm' : ''}" title="${esc(tip)}">${l}</span>`).join('') + (t?.outputSchema ? `<span class="badge${sm ? ' sm' : ''}" title="Declares an outputSchema; results are checked against it">structured</span>` : ''); };
+const akey = (k, name) => S.active + '\n' + k + '\n' + name;
+const argsOf = (k, name) => store.ui.get('args', {})[akey(k, name)];
+function saveArgs(k, name, v) { const all = store.ui.get('args', {}), key = akey(k, name); delete all[key]; all[key] = v; const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 300)).forEach(x => delete all[x]); store.ui.set('args', all); }
+const hkey = name => S.active + '\n' + name;
+const histOf = name => store.ui.get('hist', {})[hkey(name)] || [];
+function addHist(name, e) { const all = store.ui.get('hist', {}), k = hkey(name), l = [e, ...(all[k] || [])].slice(0, 20); delete all[k]; all[k] = l; const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 200)).forEach(x => delete all[x]); store.ui.set('hist', all); }
+function pane() {
+  const tool = sel.tools, saved = argsOf('tools', tool.name) || {}, mode = saved.mode === 'json' ? 'json' : 'form';
+  const extra = `<div class="seg mode" role="group" aria-label="Edit arguments as"><button type="button" data-m="form" aria-pressed="${mode === 'form'}" onclick="setMode('form')" title="Edit arguments in a form">Form</button><button type="button" data-m="json" aria-pressed="${mode === 'json'}" onclick="setMode('json')" title="Edit arguments as JSON">JSON</button></div>
+  <details class="menu hist" ontoggle="if(this.open)histMenu()"><summary title="Recent calls, copy as curl or JSON-RPC" aria-label="History and copy"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.3 2.6v2.6h2.6M8 5v3.2l2.2 1.4"/></svg><span>History</span></summary><div class="pop" id="hpop"></div></details>`;
+  $('#tp').innerHTML = actionBar(tool.name, tool.title && tool.title !== tool.name ? tool.title : '', 'Run tool', 'run()', 'Run tool', extra, annBadges(tool))
+  + `<p class="desc" title="Click to show all" onclick="this.classList.toggle('open')">${esc(tool.description || '')}</p><div id="frm" data-mode="${mode}"></div>` + paneTail();
+  drawArgs(mode, saved);
+  $('#frm').oninput = e => { e.target.closest('label')?.classList.remove('bad'); $('#frm .verr')?.remove(); clearTimeout(pane.t); pane.t = setTimeout(rememberArgs, 300); };
+}
+/* Form or JSON editor for the selected tool's arguments, starting from saved arguments or the schema defaults */
+function drawArgs(mode, saved = {}) {
+  const tool = sel.tools, sch = tool.inputSchema || {}, pr = sch.properties || {}, rq = sch.required || [];
+  fRoot = sch;
+  if (mode === 'json') {
+    const text = saved.text ?? JSON.stringify(saved.args ?? defaultsOf(sch) ?? {}, null, 2);
+    $('#frm').innerHTML = `<div class="jhd"><span class="mut">Arguments as JSON, checked against the tool's <code>inputSchema</code></span><button type="button" class="link" onclick="fmtArgs()">Format</button></div><textarea id="jargs" class="mono" spellcheck="false" aria-label="Arguments as JSON">${esc(text)}</textarea>`;
+  } else {
+    $('#frm').innerHTML = Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>';
+    if (saved.args) fill('#frm', saved.args);
+  }
+}
+/* the arguments in whichever editor is showing; null (with errs filled) when the JSON does not parse */
+function curArgs(errs = []) {
+  const j = $('#jargs');
+  if (!j) return collect('#frm', errs);
+  try { const v = JSON.parse(j.value.trim() || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) { errs.push({ path: [], msg: 'Arguments must be a JSON object' }); return null; } return v; }
+  catch (e) { errs.push({ path: [], msg: 'Not valid JSON: ' + e.message }); return null; }
+}
+function rememberArgs() {
+  const t = sel.tools; if (!t || !$('#frm')) return;
+  const j = $('#jargs'), errs = [];
+  if (j) { const a = curArgs(errs); saveArgs('tools', t.name, { mode: 'json', text: j.value, ...(a ? { args: a } : {}) }); }
+  else saveArgs('tools', t.name, { mode: 'form', args: collect('#frm', errs) });
+}
+function setMode(m) {
+  const t = sel.tools, cur = $('#jargs') ? 'json' : 'form'; if (m === cur) return;
+  const errs = [], a = curArgs(errs);
+  if (!a) return toast('Fix the JSON first: ' + errs[0].msg, 'err');
+  drawArgs(m, { args: a });
+  if (m === 'form') { const lost = fill('#frm', a); if (lost.length) toast('Not in the form, so left out: ' + lost.join(', '), 'err'); }
+  document.querySelectorAll('.mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
+  $('#frm').dataset.mode = m; rememberArgs();
+  (m === 'json' ? $('#jargs') : $('#frm [data-k]'))?.focus();
+}
+function fmtArgs() { const errs = [], a = curArgs(errs); if (!a) return toast(errs[0].msg, 'err'); $('#jargs').value = JSON.stringify(a, null, 2); rememberArgs(); }
+/* marks fields with their problem; problems without a field go in a list at the top of the form, with Send anyway */
+function showErrs(errs) {
+  document.querySelectorAll('#frm .bad').forEach(l => { l.classList.remove('bad'); l.removeAttribute('data-msg'); });
+  $('#frm .verr')?.remove();
+  if (!errs.length) return;
+  const loose = [];
+  errs.forEach(e => {
+    const form = !$('#jargs'), k = JSON.stringify(e.path);
+    const el = form ? [...document.querySelectorAll('#frm [data-path]')].find(x => x.dataset.path === k) : null;
+    const box = el?.closest('label') || (form ? [...document.querySelectorAll('#frm details.sub')].find(x => x.dataset.obj === k) : null);
+    if (box) { box.classList.add('bad'); box.dataset.msg = e.msg; } else loose.push(e);
+  });
+  const n = errs.length;
+  $('#frm').insertAdjacentHTML('afterbegin', `<div class="verr warn" role="alert"><b>${n === 1 ? 'One problem' : n + ' problems'} with the arguments.</b>${loose.length ? `<ul>${loose.map(e => `<li><span class="mono">${esc(pathTxt(e.path))}</span>: ${esc(e.msg)}</li>`).join('')}</ul>` : ''}<div class="row g" style="margin-top:6px"><button type="button" class="ghost sm0" onclick="run(true)" title="Send the call as it is, to see how the server handles it">Send anyway</button></div></div>`);
+  setPt('p');
+  const first = $('#frm .bad [data-k], #frm .bad, #jargs'); first?.focus?.(); $('#frm').scrollTop = 0;
+}
+function histMenu() {
+  const t = sel.tools, h = histOf(t.name), pop = $('#hpop');
+  pop.innerHTML = `<div class="ph">Recent calls</div>${h.length ? h.map((e, i) => `<div class="hrow"><button type="button" onclick="histUse(${i})" title="Put these arguments in the editor"><span class="chip ${e.ok ? 'ok' : 'err'}">${e.ok ? 'ok' : e.err ? 'failed' : 'isError'}</span><span class="mono ha">${esc(JSON.stringify(e.args)).slice(0, 80)}</span><span class="mut">${rel(e.at)} · ${e.ms} ms</span></button><button type="button" class="ghost sm0" onclick="histUse(${i},true)" title="Run again with these arguments">Run</button></div>`).join('') : '<p class="mut" style="margin:4px 10px 8px">No calls yet for this tool.</p>'}
+  <hr>${mi('Copy as JSON-RPC', "copyReq('rpc')", '', 'The request body MCPlay sends for these arguments')}${mi('Copy as curl', "copyReq('curl')", '', 'A curl command with the same headers; the token is left as $MCP_TOKEN')}${h.length ? '<hr>' + mi('Clear history', 'histClear()', 'danger') : ''}`;
+}
+function histUse(i, go) {
+  const e = histOf(sel.tools.name)[i]; if (!e) return;
+  document.querySelector('.hist').open = false;
+  drawArgs($('#jargs') ? 'json' : 'form', { args: e.args }); rememberArgs();
+  if (go) run(); else toast('Arguments from ' + rel(e.at) + ' loaded.');
+}
+function histClear() { const all = store.ui.get('hist', {}); delete all[hkey(sel.tools.name)]; store.ui.set('hist', all); toast('History cleared.'); }
+function copyReq(kind) {
+  const errs = [], a = curArgs(errs); if (!a) return toast(errs[0].msg, 'err');
+  const s = srv(), L = live[S.active] || {}, { h, body } = reqOf(s, L, 'tools/call', { name: sel.tools.name, arguments: a }, rpcId);
+  if (kind === 'rpc') return copyText(JSON.stringify(body, null, 2), 'JSON-RPC request copied');
+  const q = v => `'${String(v).replace(/'/g, `'\\''`)}'`;
+  const hs = Object.entries(h).map(([k, v]) => k === 'Authorization' ? `  -H "Authorization: Bearer $MCP_TOKEN"` : `  -H ${q(k + ': ' + v)}`);
+  copyText(['curl -sN -X POST ' + q(s.url), ...hs, '  --data ' + q(JSON.stringify(body))].join(' \\\n'), h.Authorization ? 'curl copied. Set MCP_TOKEN first (Token inspector shows the token).' : 'curl command copied');
+}
+/* asks before running a tool that says it is destructive; "don't ask again" lasts until the page reloads */
+const destructiveOk = new Set();
+function confirmRun(t) {
+  const k = hkey(t.name); if (destructiveOk.has(k)) return Promise.resolve(true);
+  const d = $('#dlg');
+  d.innerHTML = `<h3>Run a destructive tool?</h3><p style="margin:0 0 10px"><b class="mono">${esc(t.name)}</b> says it may delete or overwrite data on <b>${esc(srv().name)}</b> (<code>destructiveHint</code>). The call is real.</p>
+  <label class="az" style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" id="dnok" style="width:auto;margin:0">Don't ask again for this tool until I reload</label>
+  <div class="row g"><button id="dok" class="danger-btn">Run tool</button><button type="button" class="ghost" id="dno">Cancel</button></div>`;
+  return new Promise(res => {
+    let done = false; const fin = v => { if (done) return; done = true; d.onclose = null; if (v && $('#dnok').checked) destructiveOk.add(k); if (d.open) d.close(); res(v); };
+    d.onclose = () => fin(false); $('#dok').onclick = () => fin(true); $('#dno').onclick = () => fin(false);
+    d.showModal(); $('#dno').focus();
+  });
+}
+/* The main action of a pane: the button turns into Cancel while its call runs (Esc cancels too). */
+async function primary(b, fn) {
+  if (b._ac) return b._ac.abort();
+  const ac = b._ac = new AbortController(), lbl = b.innerHTML, tip = b.title, t0 = performance.now();
+  b.classList.add('busy'); b.innerHTML = '<i class="spin"></i>Cancel'; b.title = 'Cancel this call (Esc)';
+  try { await fn(ac.signal, t0); }
+  catch (e) { if (e.name !== 'AbortError') throw e; if (b.isConnected) { toast('Call cancelled.'); $('#out').innerHTML = ''; } }
+  finally { b._ac = null; if (b.isConnected) { b.classList.remove('busy'); b.innerHTML = lbl; b.title = tip; } }
+}
+async function run(force) {
+  const b = $('#runb'); if (b?._ac) return b._ac.abort();
+  const tool = sel.tools, errs = [], a = curArgs(errs), fromBtn = document.activeElement === b;
+  if (a && !force) vErrs(tool.inputSchema || { type: 'object' }, a, tool.inputSchema).forEach(e => errs.push(e));
+  if (!a || (errs.length && !force)) return showErrs(errs);
+  showErrs([]);
+  if (isDestructive(tool) && !await confirmRun(tool)) return;
+  rememberArgs();
+  const ptok = 'mcplay-' + Math.random().toString(36).slice(2, 10);
+  return primary(b, async (signal, t0) => {
+    running(ptok, t0);
+    try {
+      const r = await rpc('tools/call', { name: tool.name, arguments: a, _meta: { progressToken: ptok } }, false, S.active, false, signal);
+      addHist(tool.name, { at: Date.now(), args: a, ok: !r?.isError, ms: Math.round(performance.now() - t0) });
+      if (b.isConnected) show(r, r, performance.now() - t0, { tool, focus: fromBtn });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      addHist(tool.name, { at: Date.now(), args: a, ok: false, err: true, ms: Math.round(performance.now() - t0) });
+      if (b.isConnected) failed('Tool call failed', e);
+    } finally { delete progressH[ptok]; clearInterval(running.t); }
+  });
+}
+/* the output while a call runs: elapsed time, and a progress bar fed by notifications/progress */
+function running(tok, t0) {
+  $('#out').innerHTML = `<div class="running" role="status"><div class="prog ind" id="pbar"><i></i></div><div class="row"><span id="pmsg">Waiting for the server…</span><span class="mut" id="ptime" style="margin-left:auto">0.0 s</span></div><p class="mut" style="margin:0;font-size:12px">Esc or Cancel stops the call.</p></div>`;
+  clearInterval(running.t); running.t = setInterval(() => { const e = $('#ptime'); if (e) e.textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s'; else clearInterval(running.t); }, 100);
+  if (tok) progressH[tok] = p => {
+    const bar = $('#pbar'), m = $('#pmsg'); if (!bar) return;
+    const pct = p.total > 0 ? Math.min(100, p.progress / p.total * 100) : null;
+    bar.classList.toggle('ind', pct == null); bar.firstChild.style.width = pct == null ? '' : pct + '%';
+    m.textContent = (p.message ? p.message + ' · ' : '') + (pct == null ? `${p.progress} done` : `${Math.round(pct)}%`);
+  };
+}
+/* a failed call: shown in the output, with the re-authorize options when the server asked for them */
+function failed(what, e) {
+  $('#out').innerHTML = e.challenge ? challengeBar(S.active) : `<div class="warn" role="alert"><b>${esc(what)}</b><div class="mono" style="margin-top:4px;overflow-wrap:anywhere">${esc(e.message)}</div><div class="mut" style="margin-top:6px">The request and response are in the Traffic panel (${esc(MAC ? '⌃ `' : 'Ctrl `')}) and in Logs.</div></div>`;
+  setPt('r'); announce(what + ': ' + e.message);
+}
+function runResource() {
+  const b = $('#runb'), x = sel.resources; if (b?._ac) return b._ac.abort();
+  const fromBtn = document.activeElement === b;
+  return primary(b, async (signal, t0) => {
+    running(null, t0);
+    try { const r = await rpc('resources/read', { uri: x.uri }, false, S.active, false, signal); b.isConnected && show({ content: (r.contents || []).map(asContent) }, r, performance.now() - t0, { focus: fromBtn }); }
+    catch (e) { if (e.name === 'AbortError') throw e; if (b.isConnected) failed('Could not read the resource', e); }
+    finally { clearInterval(running.t); }
+  });
+}
+function runPrompt() {
+  const b = $('#runb'), x = sel.prompts; if (b?._ac) return b._ac.abort();
+  const args = {}; document.querySelectorAll('#frm [data-k]').forEach(e => e.value.trim() && (args[e.dataset.k] = e.value.trim()));
   const miss = [...document.querySelectorAll('#frm [data-req]')].filter(e => e.value.trim() === '');
   document.querySelectorAll('#frm label.bad').forEach(l => l.classList.remove('bad'));
-  if (miss.length) { miss.forEach(e => e.closest('label').classList.add('bad')); miss[0].focus(); return toast(`Fill in ${miss.length === 1 ? 'the required field' : miss.length + ' required fields'} first.`, 'err'); }
-  const b = $('#runb'), tool = sel.tools, t0 = performance.now(), lbl = b.textContent; b.disabled = true; b.innerHTML = '<i class="spin"></i>Running…';
-  try { const r = await rpc('tools/call', { name: tool.name, arguments: a }); if (b.isConnected) show(r, r, performance.now() - t0); } catch (e) { toast('Tool call failed: ' + e.message, 'err'); if (e.challenge && b.isConnected) $('#out').innerHTML = challengeBar(S.active); }
-  if (b.isConnected) { b.disabled = false; b.textContent = lbl; }
+  if (miss.length) { setPt('p'); miss.forEach(e => e.closest('label').classList.add('bad')); miss[0].focus(); return toast('Fill in the required arguments first.', 'err'); }
+  saveArgs('prompts', x.name, { mode: 'form', args });
+  const fromBtn = document.activeElement === b;
+  return primary(b, async (signal, t0) => {
+    running(null, t0);
+    try { const r = await rpc('prompts/get', { name: x.name, arguments: args }, false, S.active, false, signal); b.isConnected && show({ content: (r.messages || []).map(m => m.content?.type && m.content.type !== 'text' ? { ...m.content, role: m.role } : { type: 'text', text: `${m.role}: ${m.content?.text ?? JSON.stringify(m.content)}` }) }, r, performance.now() - t0, { focus: fromBtn }); }
+    catch (e) { if (e.name === 'AbortError') throw e; if (b.isConnected) failed('Could not get the prompt', e); }
+    finally { clearInterval(running.t); }
+  });
 }
-let lastRaw = '', lastTxt = '';
-function show(r, raw = r, ms) {
-  const txt = (r?.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
-  let h;
-  try {
-    const j = JSON.parse(txt), rows = Array.isArray(j) ? j : Object.values(j).find(Array.isArray) || [j];
-    if (rows.length && rows[0] && typeof rows[0] === 'object') {
-      const c = [...new Set(rows.flatMap(Object.keys))];
-      h = `<table><thead><tr>${c.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(o => `<tr>${c.map(x => `<td>${esc(typeof o[x] === 'object' ? JSON.stringify(o[x]) : o[x])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    }
-  } catch {}
-  h = h || `<pre>${jhtml(txt || raw)}</pre>`;
-  lastRaw = JSON.stringify(raw, null, 2); lastTxt = txt;
-  const bad = !!r?.isError;
-  $('#out').innerHTML = `<div class="rbar"><div class="tabs"><a class="on" onclick="tab(this,0)">Formatted</a><a onclick="tab(this,1)">Raw JSON</a></div><span class="chip ${bad ? 'err' : 'ok'}">${bad ? 'Error' : 'Success'}</span>${ms != null ? `<span class="mut">${ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s'}</span>` : ''}<div class="sp"><button class="ghost" onclick="copyText(document.querySelector('#out .tabs a.on').textContent === 'Raw JSON' ? lastRaw : lastTxt || lastRaw)">Copy</button></div></div><div class="box">${h}</div><div class="box" hidden><pre>${jhtml(raw)}</pre></div>`;
-  if (!document.documentElement.classList.contains('side')) $('#out').scrollIntoView({ block: 'nearest' });
+/* ---------- results: every content type, structured output checked against outputSchema, JSON tree, find ---------- */
+let lastRes = null;
+const b64size = d => { const n = Math.round(String(d || '').length * 3 / 4); return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : n + ' B'; };
+const safeMime = (m, kind) => new RegExp('^' + kind + '/[\\w.+-]+$').test(m || '') ? m : null;
+/* resources/read contents as content items, so blobs render too */
+const asContent = c => c.text != null ? { type: 'text', text: c.text, mimeType: c.mimeType, uri: c.uri } : c.blob != null && safeMime(c.mimeType, 'image') ? { type: 'image', data: c.blob, mimeType: c.mimeType, uri: c.uri } : c.blob != null && safeMime(c.mimeType, 'audio') ? { type: 'audio', data: c.blob, mimeType: c.mimeType, uri: c.uri } : { type: 'resource', resource: c };
+function jtree(v, k, d = 0) {
+  const key = k === undefined ? '' : `<span class="jk">${typeof k === 'number' ? k : esc(JSON.stringify(k))}</span>: `;
+  if (v && typeof v === 'object') {
+    const arr = Array.isArray(v), ent = arr ? v.map((x, i) => [i, x]) : Object.entries(v), n = ent.length;
+    if (!n) return `<div class="lf">${key}<span class="jp">${arr ? '[ ]' : '{ }'}</span></div>`;
+    const kids = ent.slice(0, 500).map(([a, b]) => jtree(b, a, d + 1)).join('') + (n > 500 ? `<div class="lf mut">… ${n - 500} more (see Copy)</div>` : '');
+    return `<details class="jo"${d < 2 && n <= 50 ? ' open' : ''}><summary>${key}<span class="jp">${arr ? '[' : '{'}</span><span class="jc">${n} ${arr ? (n === 1 ? 'item' : 'items') : (n === 1 ? 'key' : 'keys')}</span></summary><div class="kids">${kids}</div><span class="jp">${arr ? ']' : '}'}</span></details>`;
+  }
+  const c = v === null ? 'jz' : typeof v === 'string' ? 'js' : typeof v === 'boolean' ? 'jb' : 'jn';
+  return `<div class="lf">${key}<span class="${c}">${esc(v === null ? 'null' : typeof v === 'string' ? JSON.stringify(v) : String(v))}</span></div>`;
 }
-function tab(a, i) { const p = a.parentElement; p.querySelectorAll('a').forEach(x => x.classList.remove('on')); a.classList.add('on'); const b = p.closest('#out, .rbar').parentElement.querySelectorAll('.box'); b[0].hidden = !!i; b[1].hidden = !i; }
+/* an array of objects as a table, anything else as a tree */
+function dataView(j) {
+  const rows = Array.isArray(j) ? j : j && typeof j === 'object' && Object.keys(j).length <= 3 ? Object.values(j).find(Array.isArray) : null;
+  if (rows?.length && rows.every(r => r && typeof r === 'object' && !Array.isArray(r))) {
+    const c = [...new Set(rows.flatMap(Object.keys))];
+    return `<table><thead><tr>${c.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(o => `<tr>${c.map(x => `<td>${esc(o[x] !== null && typeof o[x] === 'object' ? JSON.stringify(o[x]) : o[x])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+  return `<div class="jt">${jtree(j)}</div>`;
+}
+function textView(t, mime) {
+  if (!/^text\/(plain|markdown|html|csv)/.test(mime || '')) { try { const j = JSON.parse(t); if (j && typeof j === 'object') return dataView(j); } catch {} }
+  return `<pre class="txt">${esc(t)}</pre>`;
+}
+function renderItem(c) {
+  const ty = c?.type, meta = [c?.mimeType, c?.uri && `<span class="mono">${esc(c.uri)}</span>`].filter(Boolean);
+  if (ty === 'text') return textView(String(c.text ?? ''), c.mimeType);
+  if (ty === 'image') { const m = safeMime(c.mimeType, 'image'); return m ? `<figure class="media"><img alt="Image returned by the server" src="data:${m};base64,${esc(c.data)}"><figcaption class="mut">${esc(m)} · ${b64size(c.data)}</figcaption></figure>` : `<p class="mut">Image with an unexpected MIME type (${esc(c.mimeType)}), not shown.</p>` + jtree(c); }
+  if (ty === 'audio') { const m = safeMime(c.mimeType, 'audio'); return m ? `<figure class="media"><audio controls src="data:${m};base64,${esc(c.data)}"></audio><figcaption class="mut">${esc(m)} · ${b64size(c.data)}</figcaption></figure>` : jtree(c); }
+  if (ty === 'resource' && c.resource) {
+    const r = c.resource, body = r.text != null ? textView(r.text, r.mimeType) : r.blob != null ? (safeMime(r.mimeType, 'image') ? `<img alt="" src="data:${safeMime(r.mimeType, 'image')};base64,${esc(r.blob)}">` : `<a class="dl" download="${esc((r.uri || 'resource').split('/').pop() || 'resource')}" href="data:application/octet-stream;base64,${esc(r.blob)}">Download (${b64size(r.blob)})</a>`) : jtree(r);
+    return `<div class="rescard"><div class="rh"><span class="badge">embedded resource</span><span class="mono">${esc(r.uri || '')}</span><span class="mut">${esc(r.mimeType || '')}</span></div>${body}</div>`;
+  }
+  if (ty === 'resource_link') return `<div class="rescard"><div class="rh"><span class="badge">resource link</span><b>${esc(c.title || c.name || '')}</b><span class="mono">${esc(c.uri)}</span><span class="mut">${esc(c.mimeType || '')}</span><button type="button" class="ghost sm0" data-uri="${esc(c.uri)}" onclick="readLink(this)">Read</button></div>${c.description ? `<p class="mut" style="margin:4px 0 0">${esc(c.description)}</p>` : ''}<div class="rl"></div></div>`;
+  return jtree(c);
+}
+async function readLink(b) {
+  const box = b.closest('.rescard').querySelector('.rl'); b.disabled = true; b.innerHTML = '<i class="spin"></i>Reading…';
+  try { const r = await rpc('resources/read', { uri: b.dataset.uri }); box.innerHTML = (r.contents || []).map(asContent).map(renderItem).join(''); b.remove(); }
+  catch (e) { box.innerHTML = `<p class="err-t">${esc(e.message)}</p>`; b.disabled = false; b.textContent = 'Read'; }
+}
+function formatted(items, raw) {
+  if (!items.length) return `<p class="mut">No content items.</p><div class="jt">${jtree(raw)}</div>`;
+  if (items.length === 1) return renderItem(items[0]);
+  return items.map((c, i) => `<section class="citem"><div class="ctype">${esc(c?.role ? c.role + ' · ' : '')}${esc(c?.type || '?')} <span class="mut">${i + 1} of ${items.length}</span>${c?.annotations?.audience ? ` <span class="badge sm">for ${esc([].concat(c.annotations.audience).join(', '))}</span>` : ''}</div>${renderItem(c)}</section>`).join('');
+}
+function show(r, raw = r, ms, o = {}) {
+  const items = Array.isArray(r?.content) ? r.content : [], txt = items.filter(c => c?.type === 'text').map(c => c.text).join('\n');
+  const sc = r?.structuredContent, os = o.tool?.outputSchema, bad = !!r?.isError;
+  let sch = '', serr = [];
+  if (os && !bad) {
+    if (sc === undefined) sch = '<span class="chip w" title="The tool declares an outputSchema, so it must return structuredContent">no structuredContent</span>';
+    else { serr = vErrs(os, sc, os); sch = serr.length ? `<span class="chip err" title="See the Structured tab">outputSchema: ${serr.length} ${serr.length === 1 ? 'problem' : 'problems'}</span>` : '<span class="chip ok" title="structuredContent matches the tool\'s outputSchema">matches outputSchema</span>'; }
+  }
+  const tabs = [['Formatted', formatted(items, raw)]];
+  if (sc !== undefined) tabs.push(['Structured', (serr.length ? `<div class="warn"><b>structuredContent does not match the outputSchema</b><ul>${serr.map(e => `<li><span class="mono">${esc(pathTxt(e.path))}</span>: ${esc(e.msg)}</li>`).join('')}</ul></div>` : '') + dataView(sc)]);
+  tabs.push(['Raw JSON', `<div class="jt">${jtree(raw)}</div>`]);
+  lastRes = { Formatted: txt || JSON.stringify(raw, null, 2), Structured: JSON.stringify(sc, null, 2), 'Raw JSON': JSON.stringify(raw, null, 2) };
+  const time = ms != null ? (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s') : '';
+  $('#out').innerHTML = `<div class="rbar"><div class="tabs" role="tablist">${tabs.map(([n], i) => `<a role="tab" tabindex="0" aria-selected="${!i}" class="${i ? '' : 'on'}" onclick="tab(this,${i})" onkeydown="if(event.key==='Enter')tab(this,${i})">${n}</a>`).join('')}</div><span class="chip ${bad ? 'err' : 'ok'}">${bad ? 'isError' : 'Success'}</span>${sch}${time ? `<span class="mut">${time}</span>` : ''}<div class="sp"><input class="rfind" type="search" placeholder="Find in result" aria-label="Find in result" oninput="findRes(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();findNext(event.shiftKey)}"><span class="mut fcnt" aria-live="polite"></span><button class="ghost" onclick="copyRes()">Copy</button></div></div>${tabs.map(([, h], i) => `<div class="box" tabindex="-1" role="tabpanel"${i ? ' hidden' : ''}>${h}</div>`).join('')}`;
+  $('#out').scrollTop = 0;
+  const rows = $('#out .box tbody')?.children.length;
+  announce(`${bad ? 'The tool reported an error' : 'Success'}${rows ? ', ' + rows + ' rows' : ''}${time ? ', ' + time : ''}${serr.length ? ', output does not match its schema' : ''}.`);
+  if (document.documentElement.dataset.size === 'phone') { setPt('r'); $('#tp').scrollIntoView({ block: 'start' }); }
+  else if (o.focus) $('#out .box').focus({ preventScroll: true });
+}
+function tab(a, i) {
+  const p = a.parentElement; p.querySelectorAll('a').forEach((x, n) => { x.classList.toggle('on', n === i); x.setAttribute('aria-selected', String(n === i)); });
+  const out = a.closest('#out'); out.querySelectorAll(':scope>.box').forEach((b, n) => b.hidden = n !== i);
+  const f = out.querySelector('.rfind'); if (f?.value) findRes(f.value);
+}
+function copyRes() { const t = $('#out .tabs a.on')?.textContent; copyText(lastRes?.[t] ?? ''); }
+const announce = m => { const e = $('#sr'); if (e) { e.textContent = ''; setTimeout(() => e.textContent = m, 30); } };
+/* find in the visible result: rows of a table, lines of the tree, text in plain output */
+function findRes(q) {
+  const box = $('#out .box:not([hidden])'), cnt = $('#out .fcnt'); if (!box) return;
+  q = q.trim().toLowerCase();
+  box.querySelectorAll('.hit,.cur').forEach(e => e.classList.remove('hit', 'cur'));
+  box.querySelectorAll('tr.miss').forEach(e => e.classList.remove('miss'));
+  box.querySelectorAll('pre.txt').forEach(p => { if (p._src != null) p.textContent = p._src; });
+  const hits = [];
+  if (q) {
+    const openUp = e => { for (let d = e.parentElement?.closest('details'); d && box.contains(d); d = d.parentElement?.closest('details')) d.open = true; };
+    box.querySelectorAll('.lf, details.jo>summary').forEach(e => { const t = e.matches('summary') ? e.querySelector('.jk')?.textContent || '' : e.textContent; if (t.toLowerCase().includes(q)) { e.classList.add('hit'); openUp(e); hits.push(e); } });
+    box.querySelectorAll('tbody tr').forEach(tr => { if (tr.textContent.toLowerCase().includes(q)) { tr.classList.add('hit'); hits.push(tr); } else tr.classList.add('miss'); });
+    box.querySelectorAll('pre.txt').forEach(p => {
+      const src = p._src ??= p.textContent, low = src.toLowerCase(); let i = 0, o = '', j;
+      while ((j = low.indexOf(q, i)) >= 0 && hits.length < 5000) { o += esc(src.slice(i, j)) + `<mark class="hit">${esc(src.slice(j, j + q.length))}</mark>`; i = j + q.length; }
+      if (o) { p.innerHTML = o + esc(src.slice(i)); hits.push(...p.querySelectorAll('mark')); }
+    });
+  }
+  findRes.hits = hits; findRes.i = -1;
+  if (cnt) cnt.textContent = q ? (hits.length ? `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}` : 'No matches') : '';
+  if (hits.length) findNext();
+}
+function findNext(back) {
+  const h = findRes.hits || []; if (!h.length) return;
+  h[findRes.i]?.classList.remove('cur');
+  findRes.i = (findRes.i + (back ? h.length - 1 : 1)) % h.length;
+  h[findRes.i].classList.add('cur'); h[findRes.i].scrollIntoView({ block: 'nearest' });
+  $('#out .fcnt').textContent = `${findRes.i + 1} of ${h.length}`;
+}
 
 function detail(kind) {
   const x = sel[kind];
   if (!x) return $('#tp').innerHTML = `<p class="mut">Pick a ${kind.slice(0, -1)} from the list to see its details.</p>`;
-  if (kind === 'tools') return pane();
-  if (kind === 'resources') {
-    $('#tp').innerHTML = `<h3 class="mono">${esc(x.name || x.uri)}</h3><p class="mut" style="margin:0">${esc(x.uri)}</p><div><button id="runb">Read resource</button></div><div id="out"></div>`;
-    const b = $('#runb'); b.onclick = async () => { try { const r = await rpc('resources/read', { uri: x.uri }); b.isConnected && show({ content: (r.contents || []).map(c => ({ type: 'text', text: c.text ?? JSON.stringify(c) })) }, r); } catch (e) { toast(e.message, 'err'); } };
-  } else {
-    $('#tp').innerHTML = `<h3 class="mono">${esc(x.name)}</h3><p class="mut" style="margin:0">${esc(x.description || '')}</p><div id="frm">${(x.arguments || []).map(a => field(a.name, { type: 'string', description: a.description }, a.required)).join('')}</div><div><button id="runb">Get prompt</button></div><div id="out"></div>`;
-    const b = $('#runb'); b.onclick = async () => {
-      const args = {}; document.querySelectorAll('#frm [data-k]').forEach(e => e.value.trim() && (args[e.dataset.k] = e.value.trim()));
-      try { const r = await rpc('prompts/get', { name: x.name, arguments: args }); b.isConnected && show({ content: (r.messages || []).map(m => ({ type: 'text', text: `${m.role}: ${m.content?.text ?? JSON.stringify(m.content)}` })) }, r); } catch (e) { toast(e.message, 'err'); }
-    };
-  }
+  if (kind === 'tools') pane();
+  else if (kind === 'resources') $('#tp').innerHTML = actionBar(x.name || x.uri, x.mimeType || '', 'Read resource', 'runResource()', 'Read resource')
+    + `<p class="desc mono" onclick="this.classList.toggle('open')">${esc(x.uri)}</p><div id="frm">${x.description ? `<p class="mut" style="margin:0 0 8px">${esc(x.description)}</p>` : ''}<p class="mut" style="margin:0">Takes no parameters. <b>Read resource</b> calls <code>resources/read</code> for this URI.</p></div>` + paneTail();
+  else $('#tp').innerHTML = actionBar(x.name, '', 'Get prompt', 'runPrompt()', 'Get prompt')
+    + `<p class="desc" onclick="this.classList.toggle('open')">${esc(x.description || '')}</p><div id="frm">${(x.arguments || []).map(a => field(a.name, { type: 'string', title: a.title, description: a.description }, a.required)).join('') || '<p class="mut">This prompt takes no arguments.</p>'}</div>` + paneTail();
+  if (kind === 'prompts' && argsOf('prompts', x.name)?.args) fill('#frm', argsOf('prompts', x.name).args);
+  setPt('p');
 }
 
+/* first step that has not succeeded yet, or 0 when all have */
+function nextStep(list) { for (let n = 1; n <= list.length; n++) if (steps[n]?.st !== 'ok') return n; return 0; }
 function vOAuth() {
   const s = srv(), cc = usesClientAuth(s), idp = isIdp(s);
   if (!s) return $('#view').innerHTML = `<div class="empty"><h2>No servers</h2><p>Add a server to use the OAuth debugger.</p><button onclick="go('servers')">Open servers</button></div>`;
-  $('#view').innerHTML = `<div class="hd"><h2>OAuth debugger</h2><div class="row g"><button onclick="start('${s.id}')">Run full flow</button><button class="ghost" onclick="resetAuth()">Reset</button></div></div>
+  const list = idp ? JAG_STEPS : cc ? CC_STEPS : STEPS, nx = nextStep(list), busy = Object.values(steps).some(x => x?.st === 'run');
+  $('#view').innerHTML = `<div class="hd"><h2>OAuth debugger</h2><div class="row g">${nx ? `<button data-primary onclick="runStep(${nx})" ${busy ? 'disabled' : ''} title="Run step ${nx}, ${esc(list[nx - 1][0])} (${KEYR})">${busy ? '<i class="spin"></i>Running…' : `Run step ${nx}<kbd>${KEYR}</kbd>`}</button>` : ''}<button class="${nx ? 'ghost' : ''}" onclick="start('${s.id}')">Run full flow</button><button class="ghost" onclick="resetAuth()">Reset</button></div></div>
   <div class="card"><label>Server<select onchange="S.active=this.value;save();steps={};render()">${S.servers.map(x => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
   ${cc ? '' : `<label>Redirect URI<input class="mono" value="${esc(redirect())}" onchange="S.redirect=this.value.trim();save()"></label>`}
   <label>Client ID<input class="mono" value="${esc(s.clientId || '')}" onchange="setClientId(this.value)"></label>
@@ -1644,30 +2164,243 @@ function vCompare() {
   if (!names.includes(cmpTool)) cmpTool = names[0] || '';
   const t = ids.map(i => live[i].tools.find(x => x.name === cmpTool)).find(Boolean), pr = t?.inputSchema?.properties || {}, rq = t?.inputSchema?.required || [];
   const diffRows = names.filter(n => ids.some(i => !live[i].tools.some(x => x.name === n)));
-  $('#view').innerHTML = `<div class="hd"><h2>Compare identities</h2></div>
+  $('#view').innerHTML = `<div class="hd"><h2>Compare identities</h2><div class="row g"><button id="cgo" data-primary onclick="runAll()" title="Run ${esc(cmpTool)} under each selected identity (${KEYR})">Run under each identity<kbd>${KEYR}</kbd></button><button class="ghost" onclick="addScen()" ${gridBusy ? 'disabled' : ''}>Add to grid</button><button class="ghost" id="ggo" onclick="runGrid()" ${gridBusy || !scenarios().length ? 'disabled' : ''}>${gridBusy ? '<i class="spin"></i>Running grid…' : 'Run grid'}</button></div></div>
   <div class="card"><h3>Tool list</h3>${diffRows.length ? `<div style="max-height:320px;overflow:auto"><table><thead><tr><th>Tool</th>${ids.map(i => `<th>${idHead(i)}</th>`).join('')}</tr></thead><tbody>${diffRows.map(n => `<tr><td class="mono">${esc(n)}</td>${ids.map(i => `<td>${live[i].tools.some(x => x.name === n) ? '✓' : '<span class="tag err" style="margin:0">missing</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="mut" style="margin:0">All ${ids.length} identities see the same ${names.length} tools.</p>`}</div>
   <div class="card" style="margin-top:12px"><h3>Run as…</h3>
   <label>Tool<select onchange="cmpTool=this.value;cmpRes=null;vCompare()">${names.map(n => `<option ${n === cmpTool ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
   <div id="cfrm">${Object.keys(pr).map(k => field(k, pr[k], rq.includes(k))).join('') || '<p class="mut">This tool takes no parameters.</p>'}</div>
   <div class="chk" id="cids">${ids.map(i => `<label><input type="checkbox" value="${i}" checked>${idHead(i)}</label>`).join('')}</div>
-  <div><button id="cgo" onclick="runAll()">Run under each selected identity</button> <button onclick="addScen()" ${gridBusy ? 'disabled' : ''}>Add to grid</button></div></div><div id="cout"></div>
+  <p class="mut" style="margin:0">Use <b>Run under each identity</b> or <b>Add to grid</b> at the top.</p></div><div id="cout"></div>
   <div class="card" style="margin-top:12px"><h3>Scenario grid</h3><p class="mut">Runs every scenario under the identities selected above, one call at a time. Writes are real, and one identity’s write is visible to the next.</p>
-  <button id="ggo" onclick="runGrid()" ${gridBusy || !scenarios().length ? 'disabled' : ''}>Run grid</button><div id="gout"></div></div>`;
+  <div id="gout"></div></div>`;
   cmpOut(); gridOut();
 }
 async function runAll() {
   let a; try { a = collect('#cfrm'); } catch (e) { return toast('A JSON field is invalid: ' + e.message, 'err'); }
   const ids = picked();
   if (!ids.length) return toast('Select at least one identity.', 'err');
-  $('#cgo').disabled = true; const res = cmpRes = { tool: cmpTool, r: {} };
+  const b = $('#cgo'), lbl = b.innerHTML; b.disabled = true; b.innerHTML = '<i class="spin"></i>Running…'; const res = cmpRes = { tool: cmpTool, r: {} };
   await Promise.all(ids.map(async id => { res.r[id] = await runCall(id, res.tool, a); }));
-  if (view === 'compare') { $('#cgo').disabled = false; cmpOut(); }
+  if (view === 'compare' && b.isConnected) { b.disabled = false; b.innerHTML = lbl; cmpOut(); $('#cout').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
 function cmpOut() {
   const o = $('#cout'); if (!o || !cmpRes) return;
   const ids = Object.keys(cmpRes.r), out = outliers(ids, cmpRes.r), same = !out.size;
   o.innerHTML = `<p class="${same ? 'mut' : ''}" style="margin:12px 0 0">${ids.length < 2 ? '' : same ? 'All results are identical.' : '<b style="color:var(--amber)">Results differ</b> — outlying columns are outlined.'}</p><div class="cmp">${ids.map(i => { const x = cmpRes.r[i];
     return `<div class="col ${x.kind !== 'ok' ? 'bad' : ''} ${out.has(i) ? 'diff' : ''}"><h4>${idHead(i)}<span class="tag ${x.kind === 'ok' ? '' : 'err'}">${x.kind}</span>${out.has(i) ? '<span class="tag warn2" style="margin-left:0">differs</span>' : ''}<span class="mut" style="margin-left:auto;font-weight:400">${x.ms} ms</span></h4><div class="box"><pre>${jhtml(x.text)}</pre></div></div>`; }).join('')}</div>`;
+}
+
+/* ---------- deep links: #view=tools&item=<name>&server=<id> opens a view, server and tool ---------- */
+const keyOf = (k, x) => k === 'resources' ? x.uri : x.name;
+let linkTo = null;
+function setHash() {
+  const p = new URLSearchParams({ view }), b = ['tools', 'resources', 'prompts'].includes(view), x = b && sel[view];
+  if (S.active) p.set('server', S.active); if (x) p.set('item', keyOf(view, x));
+  const h = '#' + p; if (location.hash !== h) history.replaceState(null, '', location.pathname + location.search + h);
+}
+function applyHash() {
+  const p = new URLSearchParams(location.hash.slice(1)), v = p.get('view'), id = p.get('server'), item = p.get('item');
+  if (!v || !NAV.some(n => n[0] === v)) return false;
+  if (id && S.servers.some(s => s.id === id)) S.active = id;
+  view = v; linkTo = item && ['tools', 'resources', 'prompts'].includes(v) ? { k: v, item } : null;
+  return true;
+}
+addEventListener('hashchange', () => { if (applyHash()) render(); });
+
+/* ---------- traffic panel (docked like a console): newest at the bottom, filter, errors only ---------- */
+let dockOpen = false, dockH = 0;
+const dockShown = new Set();
+function chrome() {
+  const r = document.documentElement.style, phone = document.documentElement.dataset.size === 'phone';
+  dockH = clamp(layout.dockh || 260, 120, Math.round(innerHeight * .7));
+  r.setProperty('--dockh', dockH + 'px'); r.setProperty('--chrome', phone ? '0px' : (28 + (dockOpen ? dockH : 0)) + 'px');
+}
+function toggleDock(on = !dockOpen) {
+  if (document.documentElement.dataset.size === 'phone') return go('logs');
+  dockOpen = on; layout.dock = on; store.ui.set('layout', layout);
+  $('#dock').hidden = !on; chrome(); sbar();
+  if (on) { renderDock(true); $('#df')?.focus({ preventScroll: true }); }
+}
+const dockSoon = () => { if (dockOpen && !dockSoon.p) dockSoon.p = requestAnimationFrame(() => { dockSoon.p = 0; renderDock(); }); };
+function renderDock(toEnd) {
+  const d = $('#dock'); if (!dockOpen || !d) return;
+  if (!d.firstChild) {
+    d.innerHTML = `<div class="dgrip" role="separator" aria-label="Resize the traffic panel" tabindex="0"></div><div class="dhd"><b>Traffic</b><input id="df" type="search" placeholder="Filter" aria-label="Filter traffic"><label class="az"><input type="checkbox" id="derr">Errors only</label><span class="sp"></span><button class="ghost sm0" onclick="go('logs')">Open in Logs</button><button class="ghost sm0" onclick="logs=[];renderDock();render()">Clear</button><button class="ghost sm0" onclick="toggleDock(false)" title="Close (${MAC ? '⌃' : 'Ctrl'} \`)" aria-label="Close the traffic panel">✕</button></div><div class="dls" id="dls"></div>`;
+    $('#df').oninput = $('#derr').onchange = () => renderDock(true);
+    $('#dls').addEventListener('toggle', e => { const el = e.target, n = +el.dataset.n; if (el.open) { dockShown.add(n); const l = logs.find(x => x.n === n); el.querySelector('pre').innerHTML = l ? jhtml(l.data) : ''; } else dockShown.delete(n); }, true);
+    $('#dls').onclick = e => { const b = e.target.closest('[data-copy]'); if (!b) return; e.preventDefault(); const l = logs.find(x => x.n === +b.dataset.copy); if (l) copyText(JSON.stringify(l.data, null, 2)); };
+    const g = d.querySelector('.dgrip');
+    g.onpointerdown = e => { e.preventDefault(); g.setPointerCapture(e.pointerId); const mv = ev => { layout.dockh = Math.round(innerHeight - ev.clientY - 28); chrome(); }; g.onpointermove = mv; g.onpointerup = () => { g.onpointermove = null; store.ui.set('layout', layout); }; };
+    g.onkeydown = e => { if (!/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); layout.dockh = dockH + (e.key === 'ArrowUp' ? 24 : -24); chrome(); store.ui.set('layout', layout); };
+  }
+  const ls = $('#dls'), end = toEnd || ls.scrollHeight - ls.scrollTop - ls.clientHeight < 40, f = $('#df').value.toLowerCase(), eo = $('#derr').checked;
+  const rows = logs.filter(l => (!eo || l.dir === 'err') && (!f || (l.label + JSON.stringify(l.data)).toLowerCase().includes(f))).slice(0, 200).reverse();
+  ls.innerHTML = rows.map(l => `<details class="dl ${l.dir}" data-n="${l.n}"${dockShown.has(l.n) ? ' open' : ''}><summary><span class="mut tm">${l.t}</span><span class="arrow">${l.dir === 'out' ? '→' : l.dir === 'in' ? '←' : '✕'}</span><span class="lbl">${esc(l.label)}</span><button class="ghost sm0" data-copy="${l.n}" title="Copy this entry">Copy</button></summary><pre>${dockShown.has(l.n) ? jhtml(l.data) : ''}</pre></details>`).join('') || `<p class="mut" style="margin:10px 14px">${logs.length ? 'Nothing matches the filter.' : 'No traffic yet. Requests and responses appear here as they happen.'}</p>`;
+  if (end) ls.scrollTop = ls.scrollHeight;
+}
+
+/* ---------- status bar: server, protocol, session, token countdown, last call, traffic ---------- */
+function sbar() {
+  const el = $('#sbar'); if (!el) return;
+  const s = srv(), L = s && live[s.id]?.info ? live[s.id] : null, st = s ? tokState(s) : 'none', e = s && expiry(s), errs = logs.filter(l => l.dir === 'err').length;
+  const items = [
+    ['srv', `<button class="sb" onclick="go('servers')" title="Servers (Alt+1)"><i class="dot ${L ? 'ok' : s && connecting[s.id] ? 'busy' : ''}"></i>${s ? esc(s.name) + (L ? '' : connecting[s.id] ? ' · connecting…' : ' · not connected') : 'No server'}</button>`],
+    L && ['ver', `<span class="sb mono" title="Negotiated MCP protocol version">MCP ${esc(L.ver || '?')}${L.modern ? ' · stateless' : ''}</span>`],
+    L?.sess && ['sess', `<button class="sb mono" data-copy="${esc(L.sess)}" onclick="copyText(this.dataset.copy,'Session ID copied')" title="Mcp-Session-Id ${esc(L.sess)}. Click to copy.">session ${esc(L.sess.slice(0, 10))}${L.sess.length > 10 ? '…' : ''}</button>`],
+    s?.token && ['tok', `<button class="sb ${st === 'valid' || st === 'unknown' ? '' : st === 'expiring' ? 'w' : 'e'}" onclick="go('token')" title="Access token. Click to inspect.">token ${st === 'expired' ? 'expired' : st === 'rejected' ? 'rejected' : e ? dur(e - Date.now()) : 'no expiry'}</button>`],
+    ['sp', '<span class="sp"></span>'],
+    lastCall && ['last', `<button class="sb ${lastCall.ok ? '' : 'e'}" onclick="toggleDock(true)" title="Last call, on ${esc(lastCall.server)}. Click for the traffic.">${lastCall.ok ? '' : '✕ '}${esc(lastCall.method)}${lastCall.name ? ' <span class="mono">' + esc(String(lastCall.name).slice(0, 32)) + '</span>' : ''} · ${lastCall.ms} ms</button>`],
+    ['dock', `<button class="sb ${dockOpen ? 'on' : ''}" onclick="toggleDock()" aria-pressed="${dockOpen}" title="Traffic panel (${MAC ? '⌃' : 'Ctrl'} \`)">Traffic ${logs.length}${errs ? ` <span class="e">· ${errs} ✕</span>` : ''}</button>`],
+    ['help', `<button class="sb" onclick="cheats()" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>`],
+  ].filter(Boolean);
+  /* update in place, so a focused item keeps focus while the countdown ticks */
+  const keep = new Set(items.map(i => i[0]));
+  [...el.children].forEach(c => { if (!keep.has(c.dataset.k)) c.remove(); });
+  items.forEach(([k, h], i) => {
+    let c = el.querySelector(`:scope>[data-k="${k}"]`);
+    if (!c) { const t = document.createElement('template'); t.innerHTML = h; c = t.content.firstChild; c.dataset.k = k; c._h = h; }
+    else if (c._h !== h) { const t = document.createElement('template'); t.innerHTML = h; const n = t.content.firstChild; c.className = n.className; c.innerHTML = n.innerHTML; [...n.attributes].forEach(a => a.name !== 'class' && c.setAttribute(a.name, a.value)); c._h = h; }
+    if (el.children[i] !== c) el.insertBefore(c, el.children[i] || null);
+  });
+}
+setInterval(sbar, 1000);
+
+/* ---------- keyboard shortcuts (?) ---------- */
+function cheats() {
+  if ($('#dlg').open) return;
+  const m = MAC ? '⌘' : 'Ctrl', rows = [['Search views, servers and tools', m + ' K'], ['Run the main action of the view', m + ' ↵'], ['Cancel a running call', 'Esc'], ['Search the list', '/'], ['Move in the list, open the form', '↑ ↓ ↵'], ['Show or hide the list', m + ' B'], ['Traffic panel', (MAC ? '⌃' : 'Ctrl') + ' `'], ['Find in the result', 'the Find box, ↵ next, ⇧↵ previous'], ['Switch views', 'Alt 1 … 8'], ['Cycle the theme', 'Alt T'], ['This list', '?']];
+  $('#dlg').innerHTML = `<h3>Keyboard shortcuts</h3><table class="keys">${rows.map(([a, k]) => `<tr><td>${a}</td><td>${k.split(' ').map(x => /^[a-z…]+$/.test(x) && x.length > 2 ? x + ' ' : `<kbd>${esc(x)}</kbd> `).join('')}</td></tr>`).join('')}</table><div class="row g" style="margin-top:14px"><button type="button" onclick="$('#dlg').close()">Close</button></div>`;
+  $('#dlg').showModal();
+}
+
+/* ---------- demo server: runs inside this page, no network. Shows what MCPlay can do. ---------- */
+const DEMO = 'https://demo.mcplay.invalid/mcp';
+const net = (url, init) => url === DEMO ? demoFetch(init) : fetch(url, init);
+function tryDemo() {
+  let s = S.servers.find(x => x.url === DEMO);
+  if (!s) { s = { ...TOK0, id: 'mcplay-demo', name: 'MCPlay demo', url: DEMO, auth: 'none', scopes: '', description: 'Runs inside this page. Try progress, cancel, images, audio, structured output and a destructive tool.' }; S.servers.push(s); save(); }
+  if (live[s.id]?.info) { S.active = s.id; save(); return go('tools'); }
+  start(s.id);
+}
+const demoSleep = (ms, sig) => new Promise((res, rej) => { if (sig?.aborted) return rej(new DOMException('Aborted', 'AbortError')); const t = setTimeout(res, ms); sig?.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Aborted', 'AbortError')); }, { once: true }); });
+const DEMO_PEOPLE = [['Ada Lovelace', 'London', 36, true, ['math', 'engines']], ['Grace Hopper', 'New York', 85, true, ['compilers']], ['Alan Turing', 'Manchester', 41, false, ['math', 'ai']], ['Edsger Dijkstra', 'Amsterdam', 72, false, ['algorithms']], ['Margaret Hamilton', 'Boston', 88, true, ['apollo', 'software']], ['Guido van Rossum', 'Amsterdam', 68, false, ['python']], ['Barbara Liskov', 'Boston', 86, true, ['abstraction']], ['Linus Torvalds', 'Portland', 56, false, ['kernels', 'git']]].map(([name, city, age, vip, tags], i) => ({ id: i + 1, name, city, age, vip, tags }));
+const DEMO_TOOLS = [
+  { name: 'get_forecast', title: 'Weather forecast', description: 'Forecast for a city. Returns structuredContent that matches its outputSchema.', annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: 'object', properties: { city: { type: 'string', description: 'City name', examples: ['Amsterdam'], minLength: 2 }, days: { type: 'integer', minimum: 1, maximum: 7, default: 3, description: 'How many days' }, units: { type: 'string', enum: ['metric', 'imperial'], default: 'metric' } }, required: ['city'] },
+    outputSchema: { type: 'object', properties: { city: { type: 'string' }, units: { type: 'string' }, days: { type: 'array', items: { type: 'object', properties: { date: { type: 'string', format: 'date' }, high: { type: 'number' }, low: { type: 'number' }, summary: { type: 'string' } }, required: ['date', 'high', 'low'] } } }, required: ['city', 'days'] } },
+  { name: 'search_contacts', title: 'Search contacts', description: 'Searches the demo address book. Shows nested object fields, arrays, defaults, ranges and formats in the form.', annotations: { readOnlyHint: true },
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Part of a name', examples: ['ada'] }, filters: { type: 'object', description: 'Narrow the results', properties: { city: { type: 'string', examples: ['Amsterdam'] }, minAge: { type: 'integer', minimum: 0, maximum: 130 }, vip: { type: 'boolean' } } }, tags: { type: 'array', items: { type: 'string' }, description: 'All of these tags', examples: [['math']] }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 }, sort: { type: 'string', enum: ['name', 'city', 'age'], default: 'name' }, notify: { type: 'string', format: 'email', description: 'Optional: who to tell (not sent anywhere)' } } } },
+  { name: 'delete_contact', title: 'Delete contact', description: 'Deletes a contact from the demo address book (until you reload). Marked destructive, so MCPlay asks first.', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    inputSchema: { type: 'object', properties: { id: { type: 'integer', minimum: 1, description: 'Contact id, see search_contacts' } }, required: ['id'] } },
+  { name: 'render_chart', title: 'Render chart', description: 'Returns an image content item (SVG) and a text caption.', annotations: { readOnlyHint: true },
+    inputSchema: { type: 'object', properties: { title: { type: 'string', default: 'Signups per month' }, values: { type: 'array', items: { type: 'number', minimum: 0 }, default: [12, 19, 7, 25, 31, 22], maxItems: 12 } } } },
+  { name: 'play_chime', title: 'Play chime', description: 'Returns an audio content item (WAV).', annotations: { readOnlyHint: true },
+    inputSchema: { type: 'object', properties: { note: { type: 'string', enum: ['A4', 'C5', 'E5'], default: 'C5' } } } },
+  { name: 'fetch_report', title: 'Fetch report', description: 'Returns a resource link and an embedded resource. Press Read on the link to fetch it with resources/read.', annotations: { readOnlyHint: true },
+    inputSchema: { type: 'object', properties: { quarter: { type: 'string', enum: ['Q3', 'Q4'], default: 'Q4' } } } },
+  { name: 'long_task', title: 'Long task', description: 'Takes a few seconds and sends notifications/progress while it works. Press Esc or Cancel to stop it.', annotations: { readOnlyHint: true },
+    inputSchema: { type: 'object', properties: { steps: { type: 'integer', minimum: 1, maximum: 20, default: 6 }, stepMs: { type: 'integer', minimum: 100, maximum: 3000, default: 500, description: 'Milliseconds per step' } } } },
+  { name: 'broken_output', title: 'Broken output', description: 'Returns structuredContent that does not match its own outputSchema, to show the check.', annotations: { readOnlyHint: true },
+    inputSchema: { type: 'object', properties: {} }, outputSchema: { type: 'object', properties: { count: { type: 'integer' }, items: { type: 'array', items: { type: 'string' } } }, required: ['count', 'items'], additionalProperties: false } },
+  { name: 'always_fails', title: 'Always fails', description: 'Returns isError: true, the way a tool reports its own failure.', inputSchema: { type: 'object', properties: { reason: { type: 'string', default: 'The upstream CRM returned 503' } } } },
+];
+const DEMO_RES = [
+  { uri: 'demo://reports/q4.md', name: 'Q4 report', mimeType: 'text/markdown', description: 'Quarterly report in Markdown' },
+  { uri: 'demo://config.json', name: 'Server config', mimeType: 'application/json', description: 'The demo server settings' },
+  { uri: 'demo://logo.svg', name: 'Logo', mimeType: 'image/svg+xml', description: 'A binary (blob) resource' },
+];
+const DEMO_PROMPTS = [
+  { name: 'summarize_contact', title: 'Summarize a contact', description: 'Asks the model for a short summary of one contact.', arguments: [{ name: 'contact', description: 'Name or id', required: true }, { name: 'tone', description: 'friendly, formal or brief' }] },
+  { name: 'draft_email', title: 'Draft an email', description: 'Two messages: instructions and a draft.', arguments: [{ name: 'to', required: true }, { name: 'topic', required: true }] },
+];
+const demo = { sess: '', people: null };
+const b64 = s => btoa(unescape(encodeURIComponent(s)));
+function demoChart(title, vals) {
+  const w = 420, h = 220, m = Math.max(1, ...vals), bw = (w - 40) / vals.length;
+  const bars = vals.map((v, i) => { const bh = Math.round(v / m * (h - 70)); return `<rect x="${24 + i * bw + 4}" y="${h - 30 - bh}" width="${bw - 8}" height="${bh}" rx="5" fill="#8b7cf6"/><text x="${24 + i * bw + bw / 2}" y="${h - 12}" font-size="11" text-anchor="middle" fill="#8b92a0">${i + 1}</text><text x="${24 + i * bw + bw / 2}" y="${h - 36 - bh}" font-size="11" text-anchor="middle" fill="#8b92a0">${v}</text>`; }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" rx="14" fill="#14161f"/><text x="20" y="28" font-family="sans-serif" font-size="15" font-weight="700" fill="#e6e8ec">${String(title).replace(/[<&>"]/g, '')}</text><g font-family="sans-serif">${bars}</g></svg>`;
+}
+function demoChime(note) {
+  const f = { A4: 440, C5: 523.25, E5: 659.25 }[note] || 523.25, rate = 16000, n = Math.round(rate * .6), buf = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, str) => [...str].forEach((c, i) => buf.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); buf.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); buf.setUint32(16, 16, true); buf.setUint16(20, 1, true); buf.setUint16(22, 1, true); buf.setUint32(24, rate, true); buf.setUint32(28, rate * 2, true); buf.setUint16(32, 2, true); buf.setUint16(34, 16, true); w(36, 'data'); buf.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const t = i / rate; buf.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * f * t) * Math.exp(-5 * t) * 0.6 * 32767), true); }
+  let bin = ''; const u = new Uint8Array(buf.buffer); for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192));
+  return btoa(bin);
+}
+function demoRead(uri) {
+  if (uri === 'demo://reports/q4.md') return { uri, mimeType: 'text/markdown', text: '# Q4 report\n\n- Signups: 136 (+18%)\n- Churn: 2.1%\n- Biggest deal: Ada Lovelace, London\n\nAll numbers are made up for the MCPlay demo.' };
+  if (uri === 'demo://reports/q3.md') return { uri, mimeType: 'text/markdown', text: '# Q3 report\n\n- Signups: 115\n- Churn: 2.4%' };
+  if (uri === 'demo://config.json') return { uri, mimeType: 'application/json', text: JSON.stringify({ name: 'mcplay-demo', contacts: demo.people.length, features: ['annotations', 'progress', 'cancel', 'image', 'audio', 'resource_link', 'outputSchema'] }, null, 2) };
+  if (uri === 'demo://logo.svg') return { uri, mimeType: 'image/svg+xml', blob: b64('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#5646d8"/><path d="M36 28v40l32-20z" fill="#fff"/></svg>') };
+  return null;
+}
+async function demoCall(name, a, m, sig, sse) {
+  const P = demo.people, txt = t => ({ type: 'text', text: t });
+  if (name === 'get_forecast') {
+    const days = Math.min(7, Math.max(1, a.days ?? 3)), imp = a.units === 'imperial', seed = [...String(a.city || '')].reduce((x, c) => x + c.charCodeAt(0), 0);
+    const list = Array.from({ length: days }, (_, i) => { const hi = 8 + (seed + i * 7) % 12, d = new Date(Date.now() + i * 864e5).toISOString().slice(0, 10), cv = v => imp ? Math.round(v * 9 / 5 + 32) : v; return { date: d, high: cv(hi), low: cv(hi - 6), summary: ['Sunny', 'Cloudy', 'Showers', 'Windy'][(seed + i) % 4] }; });
+    const sc = { city: a.city, units: imp ? 'imperial' : 'metric', days: list };
+    return { content: [txt(JSON.stringify(sc))], structuredContent: sc };
+  }
+  if (name === 'search_contacts') {
+    const q = String(a.query || '').toLowerCase(), f = a.filters || {}, tags = a.tags || [];
+    let r = P.filter(p => (!q || p.name.toLowerCase().includes(q)) && (!f.city || p.city.toLowerCase() === String(f.city).toLowerCase()) && (f.minAge == null || p.age >= f.minAge) && (f.vip == null || p.vip === f.vip) && tags.every(t => p.tags.includes(t)));
+    const k = a.sort || 'name'; r = r.sort((x, y) => x[k] < y[k] ? -1 : x[k] > y[k] ? 1 : 0).slice(0, a.limit ?? 10);
+    return { content: [txt(JSON.stringify(r.map(p => ({ ...p, tags: p.tags.join(', ') }))))] };
+  }
+  if (name === 'delete_contact') {
+    const i = P.findIndex(p => p.id === a.id);
+    if (i < 0) return { content: [txt(`No contact with id ${a.id}.`)], isError: true };
+    const [p] = P.splice(i, 1); return { content: [txt(`Deleted ${p.name} (id ${p.id}). ${P.length} contacts left. Reload the page to bring them back.`)] };
+  }
+  if (name === 'render_chart') { const v = Array.isArray(a.values) && a.values.length ? a.values : [12, 19, 7, 25, 31, 22]; return { content: [{ type: 'image', mimeType: 'image/svg+xml', data: b64(demoChart(a.title || 'Signups per month', v)) }, txt(`Bar chart of ${v.length} values, max ${Math.max(...v)}.`)] }; }
+  if (name === 'play_chime') return { content: [{ type: 'audio', mimeType: 'audio/wav', data: demoChime(a.note) }, txt(`A ${a.note || 'C5'} chime, 0.6 seconds.`)] };
+  if (name === 'fetch_report') { const q = a.quarter === 'Q3' ? 'q3' : 'q4'; return { content: [txt(`Here is the ${q.toUpperCase()} report, linked and embedded.`), { type: 'resource_link', uri: `demo://reports/${q}.md`, name: `${q.toUpperCase()} report`, mimeType: 'text/markdown', description: 'Fetch it with resources/read' }, { type: 'resource', resource: demoRead('demo://config.json') }] }; }
+  if (name === 'long_task') {
+    const n = Math.min(20, Math.max(1, a.steps ?? 6)), ms = Math.min(3000, Math.max(100, a.stepMs ?? 500)), tok = m.params?._meta?.progressToken;
+    for (let i = 1; i <= n; i++) { await demoSleep(ms, sig); if (tok != null) sse({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: tok, progress: i, total: n, message: `Step ${i} of ${n}` } }); }
+    return { content: [txt(`Finished ${n} steps in ${(n * ms / 1000).toFixed(1)} s.`)] };
+  }
+  if (name === 'broken_output') return { content: [txt('{"count":"three","item":[]}')], structuredContent: { count: 'three', item: [] } };
+  if (name === 'always_fails') return { content: [txt(a.reason || 'The upstream CRM returned 503')], isError: true };
+  throw Object.assign(new Error('Unknown tool: ' + name), { code: -32602 });
+}
+async function demoFetch(init = {}) {
+  const sig = init.signal; await demoSleep(30 + Math.random() * 70, sig);
+  demo.people ??= DEMO_PEOPLE.map(p => ({ ...p, tags: [...p.tags] }));
+  const H = { 'Content-Type': 'application/json', ...(demo.sess ? { 'Mcp-Session-Id': demo.sess } : {}) };
+  if (init.method === 'DELETE') { demo.sess = ''; return new Response(null, { status: 204 }); }
+  const m = JSON.parse(init.body);
+  if (!('id' in m)) return new Response(null, { status: 202 });
+  const res = o => new Response(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...o }), { headers: H });
+  const p = m.params || {};
+  switch (m.method) {
+    case 'initialize': demo.sess = 'demo-' + Math.random().toString(36).slice(2, 12); H['Mcp-Session-Id'] = demo.sess;
+      return res({ result: { protocolVersion: PROTO.includes(p.protocolVersion) ? p.protocolVersion : PROTO[0], capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: 'mcplay-demo', title: 'MCPlay demo server', version: '1.0.0' }, instructions: 'A demo server that runs inside MCPlay.' } });
+    case 'ping': return res({ result: {} });
+    case 'tools/list': return res({ result: { tools: DEMO_TOOLS } });
+    case 'resources/list': return res({ result: { resources: DEMO_RES } });
+    case 'resources/read': { const c = demoRead(p.uri); return c ? res({ result: { contents: [c] } }) : res({ error: { code: -32002, message: 'Resource not found', data: { uri: p.uri } } }); }
+    case 'prompts/list': return res({ result: { prompts: DEMO_PROMPTS } });
+    case 'prompts/get': {
+      const a = p.arguments || {};
+      if (p.name === 'summarize_contact') return res({ result: { description: 'Summary request', messages: [{ role: 'user', content: { type: 'text', text: `Summarize the contact "${a.contact}" in ${a.tone || 'a friendly'} tone, in three sentences.` } }] } });
+      if (p.name === 'draft_email') return res({ result: { messages: [{ role: 'user', content: { type: 'text', text: `Write an email to ${a.to} about ${a.topic}.` } }, { role: 'assistant', content: { type: 'text', text: `Hi ${a.to},\n\nI wanted to follow up on ${a.topic}…` } }] } });
+      return res({ error: { code: -32602, message: 'Unknown prompt: ' + p.name } });
+    }
+    case 'tools/call': {
+      if (p.name !== 'long_task') { try { return res({ result: await demoCall(p.name, p.arguments || {}, m, sig) }); } catch (e) { if (e.name === 'AbortError') throw e; return res({ error: { code: e.code || -32603, message: e.message } }); } }
+      /* the long task answers as an event stream, so progress notifications arrive while it runs */
+      const enc = new TextEncoder();
+      const body = new ReadableStream({ async start(c) {
+        const send = o => c.enqueue(enc.encode('data: ' + JSON.stringify(o) + '\n\n'));
+        try { const r = await demoCall(p.name, p.arguments || {}, m, sig, send); send({ jsonrpc: '2.0', id: m.id, result: r }); c.close(); } catch (e) { c.error(e); }
+      } });
+      return new Response(body, { headers: { ...H, 'Content-Type': 'text/event-stream' } });
+    }
+    default: return res({ error: { code: -32601, message: 'Method not found: ' + m.method } });
+  }
 }
 
 /* ---------- screen detection: picks the layout tier, follows resize, rotation, zoom and monitor moves ---------- */
@@ -1677,7 +2410,66 @@ function fit() {
   $('#screen').textContent = `${w} × ${innerHeight} · ${size}`;
 }
 addEventListener('resize', fit); fit();
-new ResizeObserver(([e]) => document.documentElement.classList.toggle('side', e.contentRect.width >= 960)).observe($('#view'));
+/* form and response side by side when the view has room; hiding the list leaves more room */
+const sideFit = () => { const w = $('#view').getBoundingClientRect().width, root = document.documentElement; root.classList.toggle('side', w >= (root.classList.contains('nolist') ? 640 : 960)); };
+new ResizeObserver(sideFit).observe($('#view'));
+new ResizeObserver(() => document.documentElement.style.setProperty('--navh', $('#nav').offsetHeight + 'px')).observe($('#nav'));
+addEventListener('scroll', () => document.documentElement.classList.toggle('scrolled', scrollY > 4), { passive: true });
+if (MAC) $('#palb kbd').textContent = '⌘ K';
+
+/* ---------- layout: list width, form/response split, list hidden; saved in this browser ---------- */
+const layout = store.ui.get('layout', {});
+function applyLayout() {
+  const r = document.documentElement.style, f = layout.fc, h = layout.fr;
+  layout.lpw ? r.setProperty('--lpw', layout.lpw + 'px') : r.removeProperty('--lpw');
+  f ? r.setProperty('--tpc', `minmax(220px,${f}fr) 12px minmax(240px,${1 - f}fr)`) : r.removeProperty('--tpc');
+  h ? r.setProperty('--tpr', `minmax(40px,${h}fr) 10px minmax(80px,${1 - h}fr)`) : r.removeProperty('--tpr');
+  document.documentElement.classList.toggle('nolist', !!layout.nolist); sideFit();
+}
+const saveLayout = () => { store.ui.set('layout', layout); applyLayout(); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const splitter = (k, label) => `<div class="splitter" data-split="${k}" role="separator" tabindex="0" aria-label="${label}. Drag or use the arrow keys, double-click to reset."></div>`;
+function toggleList() {
+  layout.nolist = !layout.nolist; saveLayout();
+  if (!layout.nolist) $('#q')?.focus(); else $('#runb')?.focus();
+}
+/* where the pointer is, as the share of the list width (px) or of the form in the pane (0..1) */
+function splitAt(k, x, y) {
+  if (k === 'list') { const r = $('.browse').getBoundingClientRect(); layout.lpw = Math.round(clamp(x - r.left, 200, Math.min(640, r.width - 460))); return; }
+  if (document.documentElement.classList.contains('side')) { const r = $('#tp').getBoundingClientRect(); layout.fc = +clamp((x - r.left - 16) / (r.width - 44), .2, .75).toFixed(3); }
+  else { const t = $('#frm').getBoundingClientRect().top, b = $('#out').getBoundingClientRect().bottom; layout.fr = +clamp((y - t) / (b - t), .08, .9).toFixed(3); }
+}
+document.addEventListener('pointerdown', e => {
+  const sp = e.target.closest?.('.splitter'); if (!sp || e.button) return;
+  e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
+  const k = sp.dataset.split, rows = k === 'pane' && !document.documentElement.classList.contains('side');
+  document.body.classList.add('dragging'); document.body.classList.toggle('rows', rows);
+  const move = ev => { splitAt(k, ev.clientX, ev.clientY); applyLayout(); };
+  const up = () => { sp.classList.remove('drag'); document.body.classList.remove('dragging', 'rows'); sp.removeEventListener('pointermove', move); saveLayout(); };
+  sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up, { once: true }); sp.addEventListener('pointercancel', up, { once: true });
+});
+document.addEventListener('dblclick', e => { const sp = e.target.closest?.('.splitter'); if (!sp) return; if (sp.dataset.split === 'list') delete layout.lpw; else delete layout[document.documentElement.classList.contains('side') ? 'fc' : 'fr']; saveLayout(); });
+document.addEventListener('keydown', e => {
+  const sp = e.target.closest?.('.splitter'); if (!sp || !/^Arrow/.test(e.key)) return;
+  e.preventDefault(); const r = sp.getBoundingClientRect(), d = /Left|Up/.test(e.key) ? -24 : 24, col = sp.dataset.split === 'list' || document.documentElement.classList.contains('side');
+  splitAt(sp.dataset.split, r.left + r.width / 2 + (col ? d : 0), r.top + r.height / 2 + (col ? 0 : d)); saveLayout();
+});
+applyLayout();
+dockOpen = !!layout.dock && document.documentElement.dataset.size !== 'phone'; $('#dock').hidden = !dockOpen; chrome();
+addEventListener('resize', () => { chrome(); if (document.documentElement.dataset.size === 'phone' && dockOpen) { dockOpen = false; $('#dock').hidden = true; chrome(); } });
+
+/* ---------- global shortcuts: Ctrl/Cmd+Enter runs the view's main action, Esc cancels it, Ctrl/Cmd+B toggles the list ---------- */
+document.addEventListener('keydown', e => {
+  const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, modal = $('#dlg').open || $('#pal');
+  if (mod && e.key === 'Enter') {
+    if (modal || e.repeat) return;
+    const b = $('#view [data-primary]'); if (!b || b.disabled || b._ac) return;
+    e.preventDefault(); b.click();
+  } else if (e.key === 'Escape' && !modal && $('#runb')?._ac && e.target.id !== 'q') { e.preventDefault(); $('#runb')._ac.abort(); }
+  else if (mod && e.key.toLowerCase() === 'b' && $('.browse') && document.documentElement.dataset.size !== 'phone') { e.preventDefault(); toggleList(); }
+  else if ((e.ctrlKey || e.metaKey) && e.code === 'Backquote' && !modal) { e.preventDefault(); toggleDock(); }
+  else if (e.key === '?' && !modal && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); cheats(); }
+});
 
 /* ---------- quick search (Ctrl/Cmd+K): views, servers, tools, themes ---------- */
 function palette() {
@@ -1731,6 +2523,7 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.ke
       runStep(4).then(ok => ok && runStep(5)); return;
     }
   }
+  if (!q.get('code') && !q.get('error')) applyHash();
   render();
 })();
 </script>
