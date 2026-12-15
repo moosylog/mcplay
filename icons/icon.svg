@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>MCPlay</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a696fc"/>
+      <stop offset="1" stop-color="#5646d8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#g)"/>
+  <path d="M232 300 L232 724 L600 512 Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/>
+  <path d="M600 512 H724" stroke="#fff" stroke-width="40" stroke-linecap="round"/>
+  <circle cx="764" cy="512" r="58" fill="#3ddc97"/>
+</svg>

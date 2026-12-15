@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0e0f12">
+<link rel="icon" href="icons/favicon.ico" sizes="48x48">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <script>/* runs before first paint; the only place besides `store.theme` that reads the saved theme */
 (function(){var p='system';try{p=localStorage.getItem('mcplay_theme')||'system'}catch(e){}
 var l=p==='light'||(p!=='dark'&&matchMedia('(prefers-color-scheme: light)').matches);document.documentElement.dataset.theme=l?'light':'dark'})();</script>
@@ -30,7 +34,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 var(--sans)}
 .app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
 aside{background:var(--panel);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:16px;position:sticky;top:0;height:100vh}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em}
-.logo{width:26px;height:26px;border-radius:8px;background:var(--ac);color:var(--on-ac);display:grid;place-items:center;font-size:12px}
+.logo{width:26px;height:26px;flex:none;display:block}.logo svg{width:100%;height:100%;display:block}
 .brand small{color:var(--mut);font-weight:400;font-size:12px}
 nav{display:flex;flex-direction:column;gap:2px;flex:1}
 nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--mut);cursor:pointer;user-select:none}
@@ -220,7 +224,7 @@ nav a{border-radius:12px}nav a.on{background:color-mix(in srgb,var(--ac) 18%,tra
 <body>
 <div class="app">
   <aside>
-    <div class="brand"><span class="logo">&#9654;</span>MCPlay <small>demo</small></div>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="mcplay-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a696fc"/><stop offset="1" stop-color="#5646d8"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#mcplay-g)"/><path d="M232 300 L232 724 L600 512 Z" fill="#fff" stroke="#fff" stroke-width="64" stroke-linejoin="round"/><path d="M600 512 H724" stroke="#fff" stroke-width="40" stroke-linecap="round"/><circle cx="764" cy="512" r="58" fill="#3ddc97"/></svg></span>MCPlay <small>demo</small></div>
     <button type="button" class="ghost" id="palb" title="Search (Ctrl/Cmd+K)">Search<kbd>Ctrl K</kbd></button>
     <nav id="nav"></nav>
     <div class="pill" id="pill"></div>

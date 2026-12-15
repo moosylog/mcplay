@@ -2,7 +2,7 @@
 
 A browser-based playground for testing [Model Context Protocol](https://modelcontextprotocol.io) servers. Connect to a remote MCP server over streamable HTTP, browse its tools, resources and prompts, run them, and watch the raw JSON-RPC traffic. It includes a step-by-step OAuth 2.1 + PKCE debugger that follows the MCP authorization discovery flow, and a token inspector that shows what a token actually grants, with scope step-up and refresh-token support. It can also connect as a **system agent** (client credentials, with a secret or a signed key) or as a **user via enterprise IdP** (a pasted ID-JAG), and compare what each identity is allowed to do.
 
-No build step, no dependencies. The app is a single file, `index.html`. The list of servers lives in `servers.json` next to it, so you can add servers without touching the source.
+No build step, no dependencies. The app is a single file, `index.html`. The list of servers lives in `servers.json` next to it, so you can add servers without touching the source. The app icon lives in `icons/` (plus `manifest.webmanifest`), and the in-app logo is inlined in `index.html`.
 
 ## Run it
 
@@ -14,7 +14,7 @@ npx serve -l 8080 .
 
 Then open <http://localhost:8080/index.html>. A hosted copy is available at <https://moosylog.github.io/mcplay>.
 
-When you host it, deploy `servers.json` in the same folder as `index.html`.
+When you host it, deploy `servers.json`, `manifest.webmanifest` and the `icons/` folder in the same folder as `index.html`. Links to the icons are relative, so it also works under a sub-path such as GitHub Pages. Without the icon files the app still works, the tab just has no icon. `python3 dev/make_icons.py` regenerates the PNG and ICO files from the same shapes as `icons/icon.svg`.
 
 ## Features
 

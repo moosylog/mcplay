@@ -38,3 +38,7 @@ The mock has no CRM tool names: use it for the mechanics, and test the CRM's rea
 test list in the main README).
 
 `curl 'localhost:8787/_ctl/modern?on=1'` switches the mock to the 2026-07-28 transport (`on=0` switches back).
+
+## Icons
+
+`python3 dev/make_icons.py` rebuilds `icons/favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` and `icon-maskable-512.png` (needs Pillow). If you change the artwork, update `icons/icon.svg` and the inline logo in `index.html` too.
