@@ -50,9 +50,8 @@ When you host it, deploy `servers.json`, `manifest.webmanifest` and the `icons/`
   | --- | --- |
   | read-only | `readOnlyHint: true` |
   | can delete data | `destructiveHint: true` (and not read-only). MCPlay asks before running it; **Don't ask again** lasts until reload. |
-  | safe to retry | `idempotentHint: true` |
+  | safe to retry | `idempotentHint: true`, on a tool that changes data without deleting it. On read-only tools it goes without saying, and next to "can delete data" it would read as a contradiction, so there it is in the tooltip instead. |
   | uses outside services | `openWorldHint: true` |
-  | no outside access | `openWorldHint: false` |
   | structured output | the tool has an `outputSchema` |
 - **Progress.** Tool calls send a `progressToken`. While a call runs, the output shows the elapsed time and a progress bar driven by `notifications/progress` (indeterminate until the server sends a total).
 - **Results.** A **Success**/**isError** chip, the time, **Find in result** (filters table rows, finds keys and values in the JSON tree, highlights text; Enter for next, Shift+Enter for previous) and **Copy** (the active tab). **Formatted** shows every content item: text (JSON as a table or a collapsible tree), images, audio, embedded resources and resource links (with **Read**). **Structured** shows `structuredContent`, and the chip says whether it matches the tool's `outputSchema` (or that it is missing). **Raw JSON** is a collapsible tree.
